@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ChromaVault — Tactical Dice & Mystery Matrix</title>
+<style>
+  :root {
+    --bg: #0f1219;
+    --panel: #181d28;
+    --panel-alt: #212837;
+    --border: #2e374b;
+    --text: #f0f4fc;
+    --muted: #9aa6c0;
+    --accent: #38bdf8;
+    --gold: #fbbf24;
+    --red: #ef4444;
+    --yellow: #eab308;
+    --blue: #3b82f6;
+    --purple: #a855f7;
+    --green: #22c55e;
+    --black: #1e293b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.4;
+  }
+  header {
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 20px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  header h1 {
+    margin: 0;
+    font-size: 1.35rem;
+    letter-spacing: 0.5px;
+    color: var(--gold);
+  }
+  .badge {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    color: var(--accent);
+  }
+  main {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 18px;
+    display: grid;
+    grid-template-columns: 1fr 1.2fr;
+    gap: 18px;
+  }
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; }
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+  }
+  h2 {
+    margin: 0 0 12px 0;
+    font-size: 1.05rem;
+    color: var(--text);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  button {
+    background: var(--accent);
+    color: #09111e;
+    border: none;
+    border-radius: 8px;
+    padding: 9px 14px;
+    font-weight: 700;
+    cursor: pointer;
+    font-size: 0.9rem;
+    transition: opacity 0.15s, transform 0.05s;
+  }
+  button:hover:not(:disabled) { opacity: 0.9; }
+  button:active:not(:disabled) { transform: scale(0.98); }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  button.secondary {
+    background: var(--panel-alt);
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+  button.gold { background: var(--gold); color: #1a1200; }
+  button.danger { background: var(--red); color: #fff; }
+  input, select {
+    background: var(--panel-alt);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 0.92rem;
+  }
+
+  /* Setup & Lobby */
+  #setupScreen {
+    max-width: 680px;
+    margin: 30px auto;
+  }
+  .player-row {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .player-row input { flex: 1; }
+
+  /* Room & Voice Bar */
+  .room-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 14px;
+    padding: 10px;
+    background: var(--panel-alt);
+    border-radius: 8px;
+    border: 1px solid var(--border);
+  }
+  .approval-box {
+    background: #2a1f10;
+    border: 1px solid var(--gold);
+    border-radius: 8px;
+    padding: 10px;
+    margin-bottom: 12px;
+    display: none;
+  }
+
+  /* Dice Pool */
+  .dice-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .die {
+    border-radius: 12px;
+    padding: 12px 8px;
+    text-align: center;
+    border: 2px solid rgba(255,255,255,0.2);
+    cursor: pointer;
+    user-select: none;
+    position: relative;
+  }
+  .die.selected {
+    outline: 3px solid var(--gold);
+    transform: translateY(-2px);
+  }
+  .die .color-name {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    opacity: 0.9;
+  }
+  .die .face-val {
+    font-size: 1.9rem;
+    font-weight: 800;
+    margin: 4px 0;
+  }
+  .die .lock-tag {
+    font-size: 0.7rem;
+    background: rgba(0,0,0,0.45);
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  .d-red { background: var(--red); color: #fff; }
+  .d-yellow { background: var(--yellow); color: #111; }
+  .d-blue { background: var(--blue); color: #fff; }
+  .d-purple { background: var(--purple); color: #fff; }
+  .d-green { background: var(--green); color: #052e16; }
+  .d-black { background: var(--black); color: #f8fafc; border-color: #64748b; }
+
+  /* 36-Prize Mystery Matrix */
+  .matrix-grid {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 6px;
+  }
+  .cell {
+    aspect-ratio: 1 / 1;
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.75rem;
+    text-align: center;
+    padding: 4px;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .cell:hover:not(.claimed) { border-color: var(--gold); }
+  .cell.claimed {
+    background: #131722;
+    opacity: 0.75;
+    cursor: default;
+  }
+  .cell .coord { font-weight: 700; color: var(--muted); font-size: 0.7rem; }
+  .cell .prize { font-weight: 700; margin-top: 2px; font-size: 0.78rem; }
+
+  /* Scoreboard & Tokens */
+  .player-card {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+  }
+  .player-card.active {
+    border-color: var(--gold);
+    box-shadow: 0 0 0 1px var(--gold);
+  }
+  .player-top {
+    display: flex;
+    justify-content: space-between;
+    font-weight: 700;
+  }
+  .tokens {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+    flex-wrap: wrap;
+  }
+  .token-btn {
+    font-size: 0.75rem;
+    padding: 4px 8px;
+    border-radius: 6px;
+  }
+  .log-box {
+    background: #0b0e14;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    height: 150px;
+    overflow-y: auto;
+    font-size: 0.83rem;
+    color: var(--muted);
+    margin-top: 12px;
+  }
+  .log-box div { margin-bottom: 4px; }
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.75);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 50;
+  }
+  .modal {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    max-width: 560px;
+    width: 100%;
+    padding: 20px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>CHROMAVAULT</h1>
+  <div style="display:flex; gap:8px; align-items:center;">
+    <span class="badge" id="targetScoreBadge">Target: 25 pts</span>
+    <button class="secondary" onclick="toggleRules(true)">Rules</button>
+    <button class="secondary" onclick="resetGame()">New Match</button>
+  </div>
+</header>
+
+<!-- SETUP SCREEN -->
+<section id="setupScreen" class="card">
+  <h2>Match Setup (2–6 Players)</h2>
+  <p style="color:var(--muted); font-size:0.9rem; margin-top:0;">
+    Add players below, or open a private multi-device room with host entry approval and live microphone chat.
+  </p>
+
+  <div class="room-bar">
+    <strong style="font-size:0.85rem;">Room ID:</strong>
+    <input id="roomCodeInput" value="VAULT-704" style="width:120px; font-weight:700;" />
+    <button class="secondary" onclick="requestRoomJoin()">Simulate Guest Join</button>
+    <button class="secondary" id="micBtn" onclick="toggleMic()">Enable Mic</button>
+    <span id="micStatus" style="font-size:0.8rem; color:var(--muted);">Mic off</span>
+  </div>
+
+  <div id="approvalBanner" class="approval-box">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+      <span id="approvalText" style="font-size:0.88rem; color:var(--gold);">Guest wants to enter room.</span>
+      <div style="display:flex; gap:6px;">
+        <button onclick="approveGuest(true)">Approve</button>
+        <button class="danger" onclick="approveGuest(false)">Deny</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="playerInputs">
+    <div class="player-row"><input value="Player 1" placeholder="Player 1 Name" /></div>
+    <div class="player-row"><input value="Player 2" placeholder="Player 2 Name" /></div>
+  </div>
+
+  <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
+    <button class="secondary" onclick="addPlayerField()">+ Add Player</button>
+    <button class="gold" onclick="startMatch()">Start ChromaVault Match</button>
+  </div>
+</section>
+
+<!-- GAME BOARD -->
+<main id="gameScreen" style="display:none;">
+  <!-- LEFT COLUMN: DICE & SCOREBOARD -->
+  <div style="display:flex; flex-direction:column; gap:18px;">
+    <div class="card">
+      <h2>
+        <span id="turnBanner">Player 1's Turn</span>
+        <span class="badge" id="rollsLeftBadge">Rolls Left: 3</span>
+      </h2>
+      <p style="font-size:0.84rem; color:var(--muted); margin-top:0;">
+        Roll up to 3 times. Click dice to lock/unlock values. Pick <strong>2 dice</strong> (Row &amp; Column) to unlock a Mystery Matrix vault, or bank your dice sum!
+      </p>
+
+      <div class="dice-grid" id="diceGrid"></div>
+
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button id="rollBtn" onclick="rollDice()">Roll Unlocked Dice</button>
+        <button id="bankBtn" class="secondary" onclick="bankDiceSum()">Bank Selected Sum</button>
+        <button id="endTurnBtn" class="secondary" onclick="endTurn()">Pass Turn</button>
+      </div>
+      <div id="selectionHint" style="margin-top:10px; font-size:0.85rem; color:var(--gold);"></div>
+    </div>
+
+    <div class="card">
+      <h2>Players &amp; Advantage Tokens</h2>
+      <div id="scoreboard"></div>
+      <div class="log-box" id="gameLog"></div>
+    </div>
+  </div>
+
+  <!-- RIGHT COLUMN: 36-PRIZE MYSTERY MATRIX -->
+  <div class="card">
+    <h2>
+      <span>36-Prize Mystery Matrix (6×6)</span>
+      <span class="badge" id="vaultsRemaining">36 Vaults Left</span>
+    </h2>
+    <p style="font-size:0.84rem; color:var(--muted); margin-top:0;">
+      Select <strong>2 dice</strong> to match coordinates <strong>(Die 1, Die 2)</strong>, then click the highlighted vault to claim its hidden reward.
+    </p>
+    <div class="matrix-grid" id="matrixGrid"></div>
+  </div>
+</main>
+
+<!-- RULES MODAL -->
+<div class="modal-backdrop" id="rulesModal">
+  <div class="modal">
+    <h2>ChromaVault Official Rules</h2>
+    <ul style="font-size:0.9rem; color:var(--muted); padding-left:18px;">
+      <li><strong>6 Colored Dice:</strong> Red, Yellow, Blue, Purple, Green, and Black (d6 each).</li>
+      <li><strong>Push Your Luck:</strong> On your turn, roll up to 3 times. Lock any dice you want to keep between rolls.</li>
+      <li><strong>Unlocking the 36-Prize Matrix:</strong> Select any 2 dice to form a coordinate <code>(Row, Col)</code> and open that unrevealed vault for points, bonus tokens, or hazards.</li>
+      <li><strong>Advantage Tokens:</strong> Each player starts with <strong>Skip</strong> (skip an opponent's turn), <strong>Steal</strong> (take 3 pts from a leader), and <strong>Double</strong> (2× points on your next vault/bank).</li>
+      <li><strong>Winning &amp; Tie-Breaker:</strong> First player to reach <strong>25 points</strong> (or highest score when all 36 vaults open) wins. Ties are broken by most vaults unlocked, then most unused tokens.</li>
+    </ul>
+    <button onclick="toggleRules(false)">Close Rules</button>
+  </div>
+</div>
+
+<script>
+const DICE_COLORS = [
+  { name: 'Red', cls: 'd-red' },
+  { name: 'Yellow', cls: 'd-yellow' },
+  { name: 'Blue', cls: 'd-blue' },
+  { name: 'Purple', cls: 'd-purple' },
+  { name: 'Green', cls: 'd-green' },
+  { name: 'Black', cls: 'd-black' }
+];
+
+const PRIZE_POOL = [
+  { label: '+5 PTS', pts: 5 }, { label: '+4 PTS', pts: 4 }, { label: '+4 PTS', pts: 4 },
+  { label: '+3 PTS', pts: 3 }, { label: '+3 PTS', pts: 3 }, { label: '+3 PTS', pts: 3 },
+  { label: '+2 PTS', pts: 2 }, { label: '+2 PTS', pts: 2 }, { label: '+2 PTS', pts: 2 },
+  { label: '+2 PTS', pts: 2 }, { label: '+1 PT', pts: 1 }, { label: '+1 PT', pts: 1 },
+  { label: '+6 JACKPOT', pts: 6 }, { label: '+5 PTS', pts: 5 }, { label: '+4 PTS', pts: 4 },
+  { label: '+3 PTS', pts: 3 }, { label: '+2 PTS', pts: 2 }, { label: '+1 PT', pts: 1 },
+  { label: 'STEAL +2', pts: 2, bonus: 'Steal' }, { label: 'DOUBLE +2', pts: 2, bonus: 'Double' },
+  { label: 'SKIP +2', pts: 2, bonus: 'Skip' }, { label: '+4 PTS', pts: 4 },
+  { label: '+3 PTS', pts: 3 }, { label: '+3 PTS', pts: 3 },
+  { label: 'TRAP -2', pts: -2 }, { label: 'TRAP -1', pts: -1 }, { label: 'TRAP -2', pts: -2 },
+  { label: '+5 PTS', pts: 5 }, { label: '+4 PTS', pts: 4 }, { label: '+3 PTS', pts: 3 },
+  { label: '+2 PTS', pts: 2 }, { label: '+2 PTS', pts: 2 }, { label: '+1 PT', pts: 1 },
+  { label: '+6 JACKPOT', pts: 6 }, { label: '+3 PTS', pts: 3 }, { label: '+4 PTS', pts: 4 }
+];
+
+let players = [];
+let currentIdx = 0;
+let rollsLeft = 3;
+let hasRolledThisTurn = false;
+let doubleActive = false;
+let skipNextPlayer = false;
+let dice = [];
+let matrix = [];
+let micStream = null;
+const TARGET_SCORE = 25;
+
+function addPlayerField() {
+  const container = document.getElementById('playerInputs');
+  const count = container.children.length;
+  if (count >= 6) return;
+  const row = document.createElement('div');
+  row.className = 'player-row';
+  row.innerHTML = `<input value="Player ${count + 1}" placeholder="Player ${count + 1} Name" />`;
+  container.appendChild(row);
+}
+
+function requestRoomJoin() {
+  const banner = document.getElementById('approvalBanner');
+  document.getElementById('approvalText').textContent =
+    `Guest "Player_${Math.floor(100 + Math.random() * 900)}" requested entry to ${document.getElementById('roomCodeInput').value}.`;
+  banner.style.display = 'block';
+}
+
+function approveGuest(approved) {
+  document.getElementById('approvalBanner').style.display = 'none';
+  if (approved) {
+    addPlayerField();
+    const inputs = document.querySelectorAll('#playerInputs input');
+    inputs[inputs.length - 1].value = 'Remote Guest';
+  }
+}
+
+async function toggleMic() {
+  const status = document.getElementById('micStatus');
+  const btn = document.getElementById('micBtn');
+  if (micStream) {
+    micStream.getTracks().forEach(t => t.stop());
+    micStream = null;
+    status.textContent = 'Mic off';
+    btn.textContent = 'Enable Mic';
+    return;
+  }
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    status.textContent = 'Live Mic Active';
+    btn.textContent = 'Mute Mic';
+  } catch (err) {
+    status.textContent = 'Mic blocked by browser';
+  }
+}
+
+function startMatch() {
+  const inputs = [...document.querySelectorAll('#playerInputs input')]
+    .map(i => i.value.trim())
+    .filter(Boolean);
+  if (inputs.length < 2) {
+    alert('Enter at least 2 players.');
+    return;
+  }
+
+  players = inputs.map(name => ({
+    name,
+    score: 0,
+    vaults: 0,
+    tokens: { Skip: 1, Steal: 1, Double: 1 }
+  }));
+
+  const shuffled = [...PRIZE_POOL].sort(() => Math.random() - 0.5);
+  matrix = [];
+  let idx = 0;
+  for (let r = 1; r <= 6; r++) {
+    for (let c = 1; c <= 6; c++) {
+      matrix.push({ r, c, claimed: false, owner: null, ...shuffled[idx++] });
+    }
+  }
+
+  currentIdx = 0;
+  document.getElementById('setupScreen').style.display = 'none';
+  document.getElementById('gameScreen').style.display = 'grid';
+  beginTurn();
+  logMsg(`Match started with ${players.length} players. First to ${TARGET_SCORE} pts wins!`);
+}
+
+function beginTurn() {
+  rollsLeft = 3;
+  hasRolledThisTurn = false;
+  doubleActive = false;
+  dice = DICE_COLORS.map(d => ({
+    ...d,
+    value: Math.ceil(Math.random() * 6),
+    locked: false,
+    selected: false
+  }));
+  renderAll();
+}
+
+function rollDice() {
+  if (rollsLeft <= 0) return;
+  dice.forEach(d => {
+    if (!d.locked || !hasRolledThisTurn) {
+      d.value = Math.ceil(Math.random() * 6);
+    }
+    d.selected = false;
+  });
+  rollsLeft--;
+  hasRolledThisTurn = true;
+  logMsg(`${players[currentIdx].name} rolled (${rollsLeft} rolls left).`);
+  renderAll();
+}
+
+function toggleDie(index) {
+  if (!hasRolledThisTurn) return;
+  const d = dice[index];
+  // Cycle: unselected -> selected for coordinate/bank -> locked for reroll -> normal
+  if (!d.selected && !d.locked) {
+    d.selected = true;
+  } else if (d.selected) {
+    d.selected = false;
+    d.locked = true;
+  } else {
+    d.locked = false;
+  }
+  renderAll();
+}
+
+function bankDiceSum() {
+  if (!hasRolledThisTurn) return;
+  const chosen = dice.filter(d => d.selected);
+  if (chosen.length !== 2) {
+    alert('Select exactly 2 dice to bank half their sum (rounded down).');
+    return;
+  }
+  let gained = Math.floor((chosen[0].value + chosen[1].value) / 2);
+  if (doubleActive) gained *= 2;
+  players[currentIdx].score += gained;
+  logMsg(`${players[currentIdx].name} banked ${chosen[0].name} (${chosen[0].value}) + ${chosen[1].name} (${chosen[1].value}) for +${gained} pts.`);
+  advanceTurn();
+}
+
+function claimVault(r, c) {
+  if (!hasRolledThisTurn) return;
+  const chosen = dice.filter(d => d.selected);
+  if (chosen.length !== 2) return;
+  const validPair =
+    (chosen[0].value === r && chosen[1].value === c) ||
+    (chosen[1].value === r && chosen[0].value === c);
+  if (!validPair) return;
+
+  const cell = matrix.find(m => m.r === r && m.c === c);
+  if (!cell || cell.claimed) return;
+
+  cell.claimed = true;
+  cell.owner = players[currentIdx].name;
+  let pts = cell.pts;
+  if (doubleActive && pts > 0) pts *= 2;
+
+  players[currentIdx].score = Math.max(0, players[currentIdx].score + pts);
+  players[currentIdx].vaults += 1;
+  if (cell.bonus) {
+    players[currentIdx].tokens[cell.bonus] += 1;
+  }
+  logMsg(`${players[currentIdx].name} unlocked Vault (${r},${c}): ${cell.label}${doubleActive && cell.pts > 0 ? ' (DOUBLED!)' : ''}!`);
+  advanceTurn();
+}
+
+function useToken(type) {
+  const p = players[currentIdx];
+  if (p.tokens[type] <= 0) return;
+  p.tokens[type]--;
+
+  if (type === 'Double') {
+    doubleActive = true;
+    logMsg(`${p.name} activated DOUBLE POINTS for this turn!`);
+  } else if (type === 'Skip') {
+    skipNextPlayer = true;
+    logMsg(`${p.name} played SKIP — the next player will be skipped!`);
+  } else if (type === 'Steal') {
+    const others = players.filter((_, idx) => idx !== currentIdx);
+    others.sort((a, b) => b.score - a.score);
+    const target = others[0];
+    const stolen = Math.min(3, target.score);
+    target.score -= stolen;
+    p.score += stolen;
+    logMsg(`${p.name} used STEAL and took ${stolen} pts from ${target.name}!`);
+  }
+  renderAll();
+}
+
+function endTurn() {
+  logMsg(`${players[currentIdx].name} ended their turn.`);
+  advanceTurn();
+}
+
+function advanceTurn() {
+  const remaining = matrix.filter(m => !m.claimed).length;
+  const leader = [...players].sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    if (b.vaults !== a.vaults) return b.vaults - a.vaults;
+    const tokA = a.tokens.Skip + a.tokens.Steal + a.tokens.Double;
+    const tokB = b.tokens.Skip + b.tokens.Steal + b.tokens.Double;
+    return tokB - tokA;
+  })[0];
+
+  if (leader.score >= TARGET_SCORE || remaining === 0) {
+    renderAll();
+    setTimeout(() => {
+      alert(`GAME OVER! ${leader.name} wins ChromaVault with ${leader.score} points and ${leader.vaults} vaults unlocked!`);
+    }, 100);
+    return;
+  }
+
+  currentIdx = (currentIdx + 1) % players.length;
+  if (skipNextPlayer) {
+    logMsg(`${players[currentIdx].name}'s turn was skipped!`);
+    skipNextPlayer = false;
+    currentIdx = (currentIdx + 1) % players.length;
+  }
+  beginTurn();
+}
+
+function renderAll() {
+  const p = players[currentIdx];
+  document.getElementById('turnBanner').textContent = `${p.name}'s Turn${doubleActive ? ' (2× Active)' : ''}`;
+  document.getElementById('rollsLeftBadge').textContent = `Rolls Left: ${rollsLeft}`;
+  document.getElementById('rollBtn').disabled = rollsLeft <= 0;
+
+  const chosen = dice.filter(d => d.selected);
+  const hint = document.getElementById('selectionHint');
+  if (!hasRolledThisTurn) {
+    hint.textContent = 'Click "Roll Unlocked Dice" to start your turn.';
+  } else if (chosen.length === 2) {
+    hint.textContent = `Selected (${chosen[0].value}, ${chosen[1].value}) — click matching gold-bordered vault or Bank Sum.`;
+  } else {
+    hint.textContent = 'Click any die once to Select (gold outline), twice to Lock for rerolls, three times to clear.';
+  }
+
+  // Render Dice
+  const diceGrid = document.getElementById('diceGrid');
+  diceGrid.innerHTML = '';
+  dice.forEach((d, idx) => {
+    const el = document.createElement('div');
+    el.className = `die ${d.cls} ${d.selected ? 'selected' : ''}`;
+    el.onclick = () => toggleDie(idx);
+    el.innerHTML = `
+      <div class="color-name">${d.name}</div>
+      <div class="face-val">${hasRolledThisTurn ? d.value : '?'}</div>
+      <div class="lock-tag">${d.selected ? 'SELECTED' : d.locked ? 'LOCKED' : 'OPEN'}</div>
+    `;
+    diceGrid.appendChild(el);
+  });
+
+  // Render Matrix
+  const matrixGrid = document.getElementById('matrixGrid');
+  matrixGrid.innerHTML = '';
+  let unclaimedCount = 0;
+  matrix.forEach(cell => {
+    if (!cell.claimed) unclaimedCount++;
+    const canClaim =
+      hasRolledThisTurn &&
+      !cell.claimed &&
+      chosen.length === 2 &&
+      ((chosen[0].value === cell.r && chosen[1].value === cell.c) ||
+       (chosen[1].value === cell.r && chosen[0].value === cell.c));
+
+    const div = document.createElement('div');
+    div.className = `cell ${cell.claimed ? 'claimed' : ''}`;
+    if (canClaim) {
+      div.style.borderColor = 'var(--gold)';
+      div.style.boxShadow = '0 0 8px rgba(251,191,36,0.5)';
+    }
+    div.onclick = () => claimVault(cell.r, cell.c);
+    div.innerHTML = `
+      <div class="coord">(${cell.r},${cell.c})</div>
+      <div class="prize" style="color:${cell.claimed ? 'var(--gold)' : 'var(--muted)'}">
+        ${cell.claimed ? cell.label : 'LOCKED'}
+      </div>
+    `;
+    matrixGrid.appendChild(div);
+  });
+  document.getElementById('vaultsRemaining').textContent = `${unclaimedCount} Vaults Left`;
+
+  // Render Scoreboard
+  const sb = document.getElementById('scoreboard');
+  sb.innerHTML = '';
+  players.forEach((pl, idx) => {
+    const isCurrent = idx === currentIdx;
+    const card = document.createElement('div');
+    card.className = `player-card ${isCurrent ? 'active' : ''}`;
+    card.innerHTML = `
+      <div class="player-top">
+        <span>${pl.name} ${isCurrent ? '◀' : ''}</span>
+        <span>${pl.score} pts (${pl.vaults} vaults)</span>
+      </div>
+      <div class="tokens">
+        <button class="secondary token-btn" ${!isCurrent || pl.tokens.Skip <= 0 ? 'disabled' : ''} onclick="useToken('Skip')">
+          Skip (${pl.tokens.Skip})
+        </button>
+        <button class="secondary token-btn" ${!isCurrent || pl.tokens.Steal <= 0 ? 'disabled' : ''} onclick="useToken('Steal')">
+          Steal (${pl.tokens.Steal})
+        </button>
+        <button class="secondary token-btn" ${!isCurrent || pl.tokens.Double <= 0 ? 'disabled' : ''} onclick="useToken('Double')">
+          Double (${pl.tokens.Double})
+        </button>
+      </div>
+    `;
+    sb.appendChild(card);
+  });
+}
+
+function logMsg(text) {
+  const box = document.getElementById('gameLog');
+  const line = document.createElement('div');
+  line.textContent = `• ${text}`;
+  box.prepend(line);
+}
+
+function toggleRules(show) {
+  document.getElementById('rulesModal').style.display = show ? 'flex' : 'none';
+}
+
+function resetGame() {
+  document.getElementById('gameScreen').style.display = 'none';
+  document.getElementById('setupScreen').style.display = 'block';
+}
+</script>
+</body>
+</html>
