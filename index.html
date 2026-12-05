@@ -1,2485 +1,1086 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { initializeApp } from 'firebase/app';
-import {
-  getAuth,
-  signInAnonymously,
-  signInWithCustomToken,
-  onAuthStateChanged
-} from 'firebase/auth';
-import {
-  getFirestore,
-  doc,
-  setDoc,
-  getDoc,
-  updateDoc,
-  deleteDoc,
-  onSnapshot,
-  collection,
-  addDoc
-} from 'firebase/firestore';
-import {
-  Mic,
-  MicOff,
-  Volume2,
-  VolumeX,
-  Users,
-  Lock,
-  Unlock,
-  Copy,
-  Check,
-  Dices,
-  Trophy,
-  BookOpen,
-  ShieldAlert,
-  FastForward,
-  Hand,
-  Zap,
-  Sparkles,
-  Crown,
-  LogOut,
-  Play,
-  RefreshCw,
-  UserCheck,
-  UserX,
-  X,
-  Info,
-  Award,
-  AlertCircle
-} from 'lucide-react';
-
-// ============================================================================
-// 1. FIREBASE CONFIGURATION & INITIALIZATION
-// ============================================================================
-const firebaseConfig = JSON.parse(__firebase_config);
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
-const appId = typeof __app_id !== 'undefined' ? __app_id : 'chromavault-default';
-
-// ============================================================================
-// 2. GAME CONSTANTS & 36 MYSTERY PRIZE MATRIX
-// ============================================================================
-const DICE_COLORS = [
-  { id: 'red', name: 'Red', hex: '#ef4444', bg: 'bg-red-600', border: 'border-red-400', text: 'text-red-400', badge: 'bg-red-500/20 text-red-300 border-red-500/40', shadow: 'shadow-red-500/30' },
-  { id: 'yellow', name: 'Yellow', hex: '#eab308', bg: 'bg-yellow-500', border: 'border-yellow-300', text: 'text-yellow-300', badge: 'bg-yellow-500/20 text-yellow-200 border-yellow-500/40', shadow: 'shadow-yellow-500/30' },
-  { id: 'blue', name: 'Blue', hex: '#3b82f6', bg: 'bg-blue-600', border: 'border-blue-400', text: 'text-blue-400', badge: 'bg-blue-500/20 text-blue-300 border-blue-500/40', shadow: 'shadow-blue-500/30' },
-  { id: 'purple', name: 'Purple', hex: '#a855f7', bg: 'bg-purple-600', border: 'border-purple-400', text: 'text-purple-400', badge: 'bg-purple-500/20 text-purple-300 border-purple-500/40', shadow: 'shadow-purple-500/30' },
-  { id: 'green', name: 'Green', hex: '#22c55e', bg: 'bg-emerald-600', border: 'border-emerald-400', text: 'text-emerald-400', badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40', shadow: 'shadow-emerald-500/30' },
-  { id: 'black', name: 'Black', hex: '#1e293b', bg: 'bg-slate-900', border: 'border-slate-500', text: 'text-slate-300', badge: 'bg-slate-700/60 text-slate-200 border-slate-500/60', shadow: 'shadow-slate-950/60' }
-];
-
-const AVATARS = ['🦊', '🐉', '🦉', '🐺', '🦁', '🐙', '🦄', '🐼', '🐯', '🦅', '🦈', '🦚'];
-
-const MYSTERY_PRIZES = {
-  // RED
-  'red-1': { id: 'red-1', color: 'red', number: 1, name: 'Crimson Spark', points: 2, token: null, special: null, desc: '+2 points' },
-  'red-2': { id: 'red-2', color: 'red', number: 2, name: 'Ember Leap', points: 0, token: 'skip', special: null, desc: 'Gain 1 Skip token' },
-  'red-3': { id: 'red-3', color: 'red', number: 3, name: 'Flare Thief', points: 0, token: 'steal', special: null, desc: 'Gain 1 Steal token' },
-  'red-4': { id: 'red-4', color: 'red', number: 4, name: 'Heat Surge', points: 0, token: 'double', special: null, desc: 'Gain 1 Double token' },
-  'red-5': { id: 'red-5', color: 'red', number: 5, name: 'Ruby Cache', points: 4, token: null, special: null, desc: '+4 points' },
-  'red-6': { id: 'red-6', color: 'red', number: 6, name: 'Inferno Jackpot', points: 6, token: null, special: 'bonus_prize', desc: '+6 points & draw 1 random unclaimed prize' },
-
-  // YELLOW
-  'yellow-1': { id: 'yellow-1', color: 'yellow', number: 1, name: 'Sunbeam', points: 1, token: null, special: 'bonus_prize', desc: '+1 point & draw 1 random unclaimed prize' },
-  'yellow-2': { id: 'yellow-2', color: 'yellow', number: 2, name: 'Gold Rush', points: 3, token: null, special: null, desc: '+3 points' },
-  'yellow-3': { id: 'yellow-3', color: 'yellow', number: 3, name: 'Flash Skip', points: 0, token: 'skip', special: null, desc: 'Gain 1 Skip token' },
-  'yellow-4': { id: 'yellow-4', color: 'yellow', number: 4, name: 'Amber Vault', points: 4, token: null, special: null, desc: '+4 points' },
-  'yellow-5': { id: 'yellow-5', color: 'yellow', number: 5, name: 'Solar Flare', points: 0, token: 'double', special: null, desc: 'Gain 1 Double token' },
-  'yellow-6': { id: 'yellow-6', color: 'yellow', number: 6, name: 'Crown of Light', points: 5, token: 'steal', special: null, desc: '+5 points & gain 1 Steal token' },
-
-  // BLUE
-  'blue-1': { id: 'blue-1', color: 'blue', number: 1, name: 'Tide Pool', points: 2, token: null, special: null, desc: '+2 points' },
-  'blue-2': { id: 'blue-2', color: 'blue', number: 2, name: 'Current Shift', points: 0, token: 'steal', special: null, desc: 'Gain 1 Steal token' },
-  'blue-3': { id: 'blue-3', color: 'blue', number: 3, name: 'Deep Freeze', points: 0, token: 'skip', special: null, desc: 'Gain 1 Skip token' },
-  'blue-4': { id: 'blue-4', color: 'blue', number: 4, name: 'Sapphire Crest', points: 4, token: null, special: null, desc: '+4 points' },
-  'blue-5': { id: 'blue-5', color: 'blue', number: 5, name: 'Riptide', points: 0, token: 'double', special: null, desc: 'Gain 1 Double token' },
-  'blue-6': { id: 'blue-6', color: 'blue', number: 6, name: 'Oceanic Surge', points: 5, token: null, special: 'siphon_point', desc: '+5 points & siphon 1 point from leader' },
-
-  // PURPLE
-  'purple-1': { id: 'purple-1', color: 'purple', number: 1, name: 'Mystic Whisp', points: 0, token: 'skip', special: null, desc: 'Gain 1 Skip token' },
-  'purple-2': { id: 'purple-2', color: 'purple', number: 2, name: 'Shadow Hand', points: 0, token: 'steal', special: null, desc: 'Gain 1 Steal token' },
-  'purple-3': { id: 'purple-3', color: 'purple', number: 3, name: 'Hex Seal', points: 0, token: 'double', special: null, desc: 'Gain 1 Double token' },
-  'purple-4': { id: 'purple-4', color: 'purple', number: 4, name: 'Amethyst Orb', points: 4, token: null, special: null, desc: '+4 points' },
-  'purple-5': { id: 'purple-5', color: 'purple', number: 5, name: 'Void Rift', points: 3, token: null, special: 'drain_token', desc: '+3 points & strip 1 random token from an opponent' },
-  'purple-6': { id: 'purple-6', color: 'purple', number: 6, name: 'Astral Crown', points: 6, token: null, special: null, desc: '+6 points' },
-
-  // GREEN
-  'green-1': { id: 'green-1', color: 'green', number: 1, name: 'Sprout', points: 2, token: null, special: null, desc: '+2 points' },
-  'green-2': { id: 'green-2', color: 'green', number: 2, name: 'Briar Snare', points: 0, token: 'skip', special: null, desc: 'Gain 1 Skip token' },
-  'green-3': { id: 'green-3', color: 'green', number: 3, name: 'Vine Grab', points: 0, token: 'steal', special: null, desc: 'Gain 1 Steal token' },
-  'green-4': { id: 'green-4', color: 'green', number: 4, name: 'Thorny Wall', points: 0, token: 'double', special: null, desc: 'Gain 1 Double token' },
-  'green-5': { id: 'green-5', color: 'green', number: 5, name: 'Emerald Grove', points: 5, token: null, special: null, desc: '+5 points' },
-  'green-6': { id: 'green-6', color: 'green', number: 6, name: 'Ancient Canopy', points: 4, token: 'skip', special: null, desc: '+4 points & gain 1 Skip token' },
-
-  // BLACK
-  'black-1': { id: 'black-1', color: 'black', number: 1, name: 'Onyx Shard', points: 3, token: null, special: null, desc: '+3 points' },
-  'black-2': { id: 'black-2', color: 'black', number: 2, name: 'Eclipse', points: 0, token: 'double', special: null, desc: 'Gain 1 Double token' },
-  'black-3': { id: 'black-3', color: 'black', number: 3, name: 'Nightfall', points: 0, token: 'skip', special: null, desc: 'Gain 1 Skip token' },
-  'black-4': { id: 'black-4', color: 'black', number: 4, name: 'Obsidian Grip', points: 0, token: 'steal', special: null, desc: 'Gain 1 Steal token' },
-  'black-5': { id: 'black-5', color: 'black', number: 5, name: 'Abyssal Pact', points: 6, token: null, special: 'abyssal_pact', desc: '+6 points (lose 2 pts if banking with 0 tokens)' },
-  'black-6': { id: 'black-6', color: 'black', number: 6, name: 'Sovereign Shadow', points: 7, token: null, special: null, desc: '+7 points' }
-};
-
-const ICE_SERVERS = {
-  iceServers: [
-    { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' }
-  ]
-};
-
-// Helper: generate 6-character uppercase room code
-function generateRoomCode() {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let result = '';
-  for (let i = 0; i < 6; i++) {
-    result += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return result;
-}
-
-// Helper: get color metadata
-function getColorMeta(colorId) {
-  return DICE_COLORS.find(c => c.id === colorId) || DICE_COLORS[0];
-}
-
-// Helper: calculate player's highest single-color prize count
-function getMaxSingleColorCount(claimedPrizeIds = []) {
-  const counts = { red: 0, yellow: 0, blue: 0, purple: 0, green: 0, black: 0 };
-  claimedPrizeIds.forEach(pid => {
-    const color = pid.split('-')[0];
-    if (counts[color] !== undefined) counts[color]++;
-  });
-  let maxColor = 'red';
-  let maxCount = 0;
-  Object.entries(counts).forEach(([c, cnt]) => {
-    if (cnt > maxCount) {
-      maxCount = cnt;
-      maxColor = c;
-    }
-  });
-  return { maxColor, maxCount, counts };
-}
-
-// ============================================================================
-// 3. TACTILE 3D-STYLED DIE COMPONENT
-// ============================================================================
-function GameDie({ colorId, value, isClaimed, isLockedOut, isRolling, onClick, disabled }) {
-  const meta = getColorMeta(colorId);
-
-  // Pip positions on a 3x3 grid (indices 0..8)
-  const pipMap = {
-    1: [4],
-    2: [2, 6],
-    3: [2, 4, 6],
-    4: [0, 2, 6, 8],
-    5: [0, 2, 4, 6, 8],
-    6: [0, 2, 3, 5, 6, 8]
-  };
-
-  const activePips = pipMap[value] || [4];
-  const isLightDie = colorId === 'yellow';
-  const pipColor = isLightDie ? 'bg-slate-950' : 'bg-white';
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled || isClaimed || isLockedOut}
-      className={`relative group flex flex-col items-center justify-center p-2 rounded-2xl transition-all duration-200 select-none
-        ${isClaimed ? 'ring-4 ring-amber-400 scale-105 bg-slate-800/90' : 'bg-slate-900/70 hover:bg-slate-800/90'}
-        ${isLockedOut ? 'opacity-45 cursor-not-allowed' : disabled ? 'cursor-default' : 'cursor-pointer active:scale-95'}
-      `}
-      title={
-        isClaimed
-          ? 'Claimed this turn!'
-          : isLockedOut
-          ? `${meta.name}-${value} is already claimed in the Vault`
-          : `Click to claim ${meta.name}-${value}`
-      }
-    >
-      {/* Die Cube */}
-      <div
-        className={`w-16 h-16 sm:w-20 sm:h-20 rounded-2xl ${meta.bg} border-2 ${meta.border} shadow-xl ${meta.shadow}
-          grid grid-cols-3 grid-rows-3 p-2.5 sm:p-3 gap-1 place-items-center transition-transform duration-300
-          ${isRolling ? 'animate-spin' : ''}
-        `}
-        style={{
-          boxShadow: 'inset 0 3px 6px rgba(255,255,255,0.35), inset 0 -4px 8px rgba(0,0,0,0.45), 0 8px 16px rgba(0,0,0,0.45)'
-        }}
-      >
-        {[0, 1, 2, 3, 4, 5, 6, 7, 8].map(idx => (
-          <div key={idx} className="w-full h-full flex items-center justify-center">
-            {activePips.includes(idx) && (
-              <span className={`w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full ${pipColor} shadow-sm`} />
-            )}
-          </div>
-        ))}
-      </div>
-
-      {/* Label & Status Pill */}
-      <div className="mt-2 flex flex-col items-center">
-        <span className={`text-xs font-bold uppercase tracking-wider ${meta.text}`}>
-          {meta.name}-{value}
-        </span>
-        {isClaimed ? (
-          <span className="mt-0.5 px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-400 text-slate-950">
-            CLAIMED
-          </span>
-        ) : isLockedOut ? (
-          <span className="mt-0.5 px-2 py-0.5 text-[10px] font-semibold rounded-full bg-slate-700 text-slate-300">
-            TAKEN
-          </span>
-        ) : (
-          <span className="mt-0.5 px-2 py-0.5 text-[10px] font-semibold rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-            OPEN
-          </span>
-        )}
-      </div>
-    </button>
-  );
-}
-
-// ============================================================================
-// 4. WEBRTC LIVE VOICE CHAT MANAGER HOOK
-// ============================================================================
-function useVoiceChat({ roomCode, userId, players, enabled }) {
-  const [micActive, setMicActive] = useState(false);
-  const [isMuted, setIsMuted] = useState(false);
-  const [micError, setMicError] = useState(null);
-  const [speakingUsers, setSpeakingUsers] = useState({});
-  const [locallyMutedUsers, setLocallyMutedUsers] = useState({});
-
-  const localStreamRef = useRef(null);
-  const peersRef = useRef({}); // peerId -> RTCPeerConnection
-  const remoteAudiosRef = useRef({}); // peerId -> HTMLAudioElement
-  const audioContextRef = useRef(null);
-  const analyserIntervalsRef = useRef({});
-
-  // Monitor audio level for speaking indicator
-  const attachSpeakingDetector = (peerId, stream) => {
-    try {
-      if (!audioContextRef.current) {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        audioContextRef.current = new AudioCtx();
-      }
-      const ctx = audioContextRef.current;
-      if (ctx.state === 'suspended') {
-        ctx.resume();
-      }
-      const source = ctx.createMediaStreamSource(stream);
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 256;
-      source.connect(analyser);
-      const dataArray = new Uint8Array(analyser.frequencyBinCount);
-
-      if (analyserIntervalsRef.current[peerId]) {
-        clearInterval(analyserIntervalsRef.current[peerId]);
-      }
-
-      analyserIntervalsRef.current[peerId] = setInterval(() => {
-        analyser.getByteFrequencyData(dataArray);
-        let sum = 0;
-        for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
-        const avg = sum / dataArray.length;
-        const isSpeaking = avg > 18;
-        setSpeakingUsers(prev => {
-          if (prev[peerId] === isSpeaking) return prev;
-          return { ...prev, [peerId]: isSpeaking };
-        });
-      }, 150);
-    } catch (e) {
-      // Fallback gracefully if Web Audio API blocked
-    }
-  };
-
-  // Start / Request Microphone Access
-  const enableMic = async () => {
-    setMicError(null);
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-      localStreamRef.current = stream;
-      setMicActive(true);
-      setIsMuted(false);
-      attachSpeakingDetector(userId, stream);
-
-      // Add tracks to existing peer connections
-      Object.values(peersRef.current).forEach(pc => {
-        stream.getTracks().forEach(track => {
-          const senders = pc.getSenders();
-          if (!senders.find(s => s.track && s.track.kind === 'audio')) {
-            pc.addTrack(track, stream);
-          }
-        });
-      });
-    } catch (err) {
-      setMicError('Mic access denied or unavailable on this device.');
-      setMicActive(false);
-    }
-  };
-
-  // Toggle local mute
-  const toggleMute = async () => {
-    if (!micActive) {
-      await enableMic();
-      return;
-    }
-    if (localStreamRef.current) {
-      const nextMuted = !isMuted;
-      localStreamRef.current.getAudioTracks().forEach(t => {
-        t.enabled = !nextMuted;
-      });
-      setIsMuted(nextMuted);
-    }
-  };
-
-  // Toggle muting a specific remote player locally
-  const toggleLocalMuteUser = (targetId) => {
-    setLocallyMutedUsers(prev => {
-      const nextVal = !prev[targetId];
-      if (remoteAudiosRef.current[targetId]) {
-        remoteAudiosRef.current[targetId].muted = nextVal;
-      }
-      return { ...prev, [targetId]: nextVal };
-    });
-  };
-
-  // Create or get RTCPeerConnection for a target player
-  const getOrCreatePeer = (targetId) => {
-    if (peersRef.current[targetId]) return peersRef.current[targetId];
-
-    const pc = new RTCPeerConnection(ICE_SERVERS);
-    peersRef.current[targetId] = pc;
-
-    if (localStreamRef.current) {
-      localStreamRef.current.getTracks().forEach(track => {
-        pc.addTrack(track, localStreamRef.current);
-      });
-    }
-
-    pc.onicecandidate = async (event) => {
-      if (event.candidate && roomCode && userId) {
-        try {
-          const sigCol = collection(db, 'artifacts', appId, 'public', 'data', `cv_sig_${roomCode}`);
-          await addDoc(sigCol, {
-            from: userId,
-            to: targetId,
-            type: 'candidate',
-            candidate: JSON.stringify(event.candidate),
-            ts: Date.now()
-          });
-        } catch (e) {
-          // Ignore signaling write errors
-        }
-      }
-    };
-
-    pc.ontrack = (event) => {
-      const [remoteStream] = event.streams;
-      if (!remoteStream) return;
-      let audioEl = remoteAudiosRef.current[targetId];
-      if (!audioEl) {
-        audioEl = document.createElement('audio');
-        audioEl.autoplay = true;
-        audioEl.playsInline = true;
-        remoteAudiosRef.current[targetId] = audioEl;
-      }
-      audioEl.srcObject = remoteStream;
-      audioEl.muted = !!locallyMutedUsers[targetId];
-      audioEl.play().catch(() => {});
-      attachSpeakingDetector(targetId, remoteStream);
-    };
-
-    return pc;
-  };
-
-  // Initiate WebRTC offers to players with lexicographically greater userId
-  useEffect(() => {
-    if (!enabled || !roomCode || !userId || !micActive || !players?.length) return;
-
-    players.forEach(async (p) => {
-      if (p.uid === userId) return;
-      if (userId < p.uid) {
-        const pc = getOrCreatePeer(p.uid);
-        if (pc.signalingState === 'stable' && !pc.remoteDescription) {
-          try {
-            const offer = await pc.createOffer();
-            await pc.setLocalDescription(offer);
-            const sigCol = collection(db, 'artifacts', appId, 'public', 'data', `cv_sig_${roomCode}`);
-            await addDoc(sigCol, {
-              from: userId,
-              to: p.uid,
-              type: 'offer',
-              sdp: JSON.stringify(offer),
-              ts: Date.now()
-            });
-          } catch (e) {
-            // Ignore offer collision
-          }
-        }
-      }
-    });
-  }, [enabled, roomCode, userId, micActive, players]);
-
-  // Listen to WebRTC signaling messages in Firestore
-  useEffect(() => {
-    if (!enabled || !roomCode || !userId) return;
-
-    const processedIds = new Set();
-    const sigCol = collection(db, 'artifacts', appId, 'public', 'data', `cv_sig_${roomCode}`);
-
-    const unsubscribe = onSnapshot(
-      sigCol,
-      (snapshot) => {
-        snapshot.docChanges().forEach(async (change) => {
-          if (change.type !== 'added') return;
-          if (processedIds.has(change.doc.id)) return;
-          processedIds.add(change.doc.id);
-
-          const data = change.doc.data();
-          if (data.to !== userId || !data.from) return;
-          // Ignore stale messages older than 45 seconds
-          if (data.ts && Date.now() - data.ts > 45000) return;
-
-          const pc = getOrCreatePeer(data.from);
-          try {
-            if (data.type === 'offer') {
-              const offerDesc = new RTCSessionDescription(JSON.parse(data.sdp));
-              await pc.setRemoteDescription(offerDesc);
-              const answer = await pc.createAnswer();
-              await pc.setLocalDescription(answer);
-              await addDoc(sigCol, {
-                from: userId,
-                to: data.from,
-                type: 'answer',
-                sdp: JSON.stringify(answer),
-                ts: Date.now()
-              });
-            } else if (data.type === 'answer') {
-              if (pc.signalingState === 'have-local-offer') {
-                const answerDesc = new RTCSessionDescription(JSON.parse(data.sdp));
-                await pc.setRemoteDescription(answerDesc);
-              }
-            } else if (data.type === 'candidate') {
-              if (pc.remoteDescription) {
-                await pc.addIceCandidate(new RTCIceCandidate(JSON.parse(data.candidate)));
-              }
-            }
-          } catch (e) {
-            // Ignore transient WebRTC state races
-          }
-        });
-      },
-      () => {}
-    );
-
-    return () => {
-      unsubscribe();
-    };
-  }, [enabled, roomCode, userId]);
-
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      if (localStreamRef.current) {
-        localStreamRef.current.getTracks().forEach(t => t.stop());
-      }
-      Object.values(peersRef.current).forEach(pc => pc.close());
-      Object.values(analyserIntervalsRef.current).forEach(clearInterval);
-    };
-  }, []);
-
-  return {
-    micActive,
-    isMuted,
-    micError,
-    speakingUsers,
-    locallyMutedUsers,
-    enableMic,
-    toggleMute,
-    toggleLocalMuteUser
-  };
-}
-
-// ============================================================================
-// 5. RULEBOOK MODAL COMPONENT
-// ============================================================================
-function RulebookModal({ isOpen, onClose }) {
-  if (!isOpen) return null;
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-6">
-      <div className="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 bg-slate-950 border-b border-slate-800">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-xl bg-amber-500/20 text-amber-400">
-              <BookOpen className="w-6 h-6" />
-            </div>
-            <div>
-              <h2 className="text-xl font-extrabold text-white tracking-tight">ChromaVault Official Rulebook</h2>
-              <p className="text-xs text-slate-400">Tactical 6-Die Mystery Vault Game • 2–6 Players</p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Scrollable Content */}
-        <div className="p-6 overflow-y-auto space-y-6 text-slate-300 text-sm leading-relaxed">
-          <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="bg-slate-800/60 border border-slate-700/70 rounded-2xl p-4">
-              <h3 className="text-base font-bold text-amber-400 mb-2 flex items-center gap-2">
-                <Dices className="w-4 h-4" /> 1. Dice & Mystery Vault
-              </h3>
-              <p>
-                Every roll uses six 6-sided dice: <strong>Red, Yellow, Blue, Purple, Green, and Black</strong>.
-                Each unique <strong>Color + Number</strong> combination (36 total) unlocks a distinct Mystery Prize in the Vault.
-                Once a combination is claimed, it stays locked to that player unless stolen!
-              </p>
-            </div>
-
-            <div className="bg-slate-800/60 border border-slate-700/70 rounded-2xl p-4">
-              <h3 className="text-base font-bold text-emerald-400 mb-2 flex items-center gap-2">
-                <ShieldAlert className="w-4 h-4" /> 2. Point Requirement & Push-Your-Luck
-              </h3>
-              <p>
-                On your turn, roll all 6 dice and click available dice to claim their Mystery Prizes.
-                You may <strong>Reroll uncollected dice once</strong> per turn. To bank your turn's points,
-                you must reach at least <strong>3 points</strong> (or <strong>6 points</strong> if hit by a Double Token).
-                Tokens gained are always kept!
-              </p>
-            </div>
-          </section>
-
-          <section className="bg-slate-800/60 border border-slate-700/70 rounded-2xl p-4">
-            <h3 className="text-base font-bold text-purple-400 mb-3 flex items-center gap-2">
-              <Zap className="w-4 h-4" /> 3. Advantage Tokens
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="p-3 rounded-xl bg-slate-900/80 border border-cyan-500/30">
-                <div className="font-bold text-cyan-300 flex items-center gap-1.5 mb-1">
-                  <FastForward className="w-4 h-4" /> Skip Token
-                </div>
-                <p className="text-xs text-slate-400">
-                  Target any opponent to make them skip their upcoming turn completely.
-                </p>
-              </div>
-              <div className="p-3 rounded-xl bg-slate-900/80 border border-rose-500/30">
-                <div className="font-bold text-rose-300 flex items-center gap-1.5 mb-1">
-                  <Hand className="w-4 h-4" /> Steal Token
-                </div>
-                <p className="text-xs text-slate-400">
-                  Take any claimed Mystery Prize (along with its points and color count) directly from an opponent.
-                </p>
-              </div>
-              <div className="p-3 rounded-xl bg-slate-900/80 border border-amber-500/30">
-                <div className="font-bold text-amber-300 flex items-center gap-1.5 mb-1">
-                  <Zap className="w-4 h-4" /> Double Token
-                </div>
-                <p className="text-xs text-slate-400">
-                  Doubles the next player's point requirement from <strong>3 points to 6 points</strong> for their turn.
-                </p>
-              </div>
-            </div>
-          </section>
-
-          <section className="bg-slate-800/60 border border-slate-700/70 rounded-2xl p-4">
-            <h3 className="text-base font-bold text-amber-400 mb-2 flex items-center gap-2">
-              <Trophy className="w-4 h-4" /> 4. Winning Conditions & Tie-Breakers
-            </h3>
-            <p className="mb-2">
-              The final round triggers when a player reaches the <strong>Target Point Goal</strong> (25 pts for 2–3 players, 20 pts for 4–6 players) or all 36 prizes are claimed. There are <strong>two ways to win</strong>:
-            </p>
-            <ul className="list-disc pl-5 space-y-1 text-slate-300">
-              <li><strong>Path A — Most Total Points:</strong> Highest overall score at the end of the final round.</li>
-              <li><strong>Path B — Most Dice of a Single Color:</strong> Highest count of claimed prizes matching a single color (e.g. 5 Green prizes).</li>
-              <li><strong>Tie-Breaker 1:</strong> Highest total points wins.</li>
-              <li><strong>Tie-Breaker 2:</strong> A random color (Red, Yellow, Blue, Purple, Green, or Black) is rolled—whoever holds more prizes of that color wins!</li>
-            </ul>
-          </section>
-
-          <section>
-            <h3 className="text-base font-bold text-white mb-3">5. Complete 36 Mystery Prize Matrix</h3>
-            <div className="overflow-x-auto rounded-xl border border-slate-700">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead className="bg-slate-950 text-slate-300 uppercase">
-                  <tr>
-                    <th className="p-2.5 border-b border-slate-800">Color</th>
-                    {[1, 2, 3, 4, 5, 6].map(n => (
-                      <th key={n} className="p-2.5 border-b border-slate-800">Die {n}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800 bg-slate-900/50">
-                  {DICE_COLORS.map(c => (
-                    <tr key={c.id}>
-                      <td className={`p-2.5 font-bold ${c.text}`}>{c.name}</td>
-                      {[1, 2, 3, 4, 5, 6].map(n => {
-                        const p = MYSTERY_PRIZES[`${c.id}-${n}`];
-                        return (
-                          <td key={n} className="p-2 align-top">
-                            <div className="font-semibold text-white">{p.name}</div>
-                            <div className="text-slate-400 text-[11px]">{p.desc}</div>
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ============================================================================
-// 6. MAIN APPLICATION COMPONENT
-// ============================================================================
-export default function App() {
-  // Auth & User Profile State
-  const [user, setUser] = useState(null);
-  const [nickname, setNickname] = useState('');
-  const [avatar, setAvatar] = useState(AVATARS[0]);
-
-  // Lobby & Navigation State
-  const [roomCodeInput, setRoomCodeInput] = useState('');
-  const [activeRoomCode, setActiveRoomCode] = useState('');
-  const [roomData, setRoomData] = useState(null);
-  const [isPrivateRoom, setIsPrivateRoom] = useState(true);
-  const [loadingAction, setLoadingAction] = useState(false);
-  const [bannerMessage, setBannerMessage] = useState(null);
-  const [copiedCode, setCopiedCode] = useState(false);
-
-  // UI Modal & Action States
-  const [rulebookOpen, setRulebookOpen] = useState(false);
-  const [isRollingAnim, setIsRollingAnim] = useState(false);
-  const [tokenModal, setTokenModal] = useState(null); // { type: 'skip' | 'steal' }
-  const [selectedStealTarget, setSelectedStealTarget] = useState(null);
-  const [vaultFilterColor, setVaultFilterColor] = useState('all');
-
-  // Check URL query parameter for ?room=XXXXXX on initial load
-  useEffect(() => {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const urlRoom = params.get('room');
-      if (urlRoom) {
-        setRoomCodeInput(urlRoom.toUpperCase().slice(0, 6));
-      }
-    } catch (e) {
-      // Ignore URL parse errors in sandboxed iframes
-    }
-  }, []);
-
-  // 1. Firebase Auth Initialization (RULE 3)
-  useEffect(() => {
-    const initAuth = async () => {
-      try {
-        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          await signInWithCustomToken(auth, __initial_auth_token);
-        } else {
-          await signInAnonymously(auth);
-        }
-      } catch (err) {
-        setBannerMessage({ type: 'error', text: 'Authentication failed. Please refresh.' });
-      }
-    };
-    initAuth();
-    const unsubscribe = onAuthStateChanged(auth, (u) => {
-      setUser(u);
-      if (u && !nickname) {
-        setNickname(`VaultHunter_${u.uid.slice(0, 4).toUpperCase()}`);
-      }
-    });
-    return () => unsubscribe();
-  }, []);
-
-  // 2. Real-time Firestore Room Listener
-  useEffect(() => {
-    if (!user || !activeRoomCode) {
-      setRoomData(null);
-      return;
-    }
-
-    const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'chromavault_rooms', activeRoomCode);
-    const unsubscribe = onSnapshot(
-      roomRef,
-      (snap) => {
-        if (!snap.exists()) {
-          setBannerMessage({ type: 'error', text: 'Room was closed or does not exist.' });
-          setActiveRoomCode('');
-          setRoomData(null);
-          return;
-        }
-        const data = snap.data();
-        setRoomData(data);
-
-        // Check if user was rejected/kicked from waiting list
-        const inPlayers = (data.players || []).some(p => p.uid === user.uid);
-        const inPending = (data.pendingPlayers || []).some(p => p.uid === user.uid);
-        if (!inPlayers && !inPending && data.hostId !== user.uid) {
-          setBannerMessage({ type: 'error', text: 'You were not admitted to this private room.' });
-          setActiveRoomCode('');
-          setRoomData(null);
-        }
-      },
-      (err) => {
-        setBannerMessage({ type: 'error', text: 'Connection lost to game room.' });
-      }
-    );
-
-    return () => unsubscribe();
-  }, [user, activeRoomCode]);
-
-  // Voice Chat Hook (active once admitted to a room)
-  const isAdmitted = useMemo(() => {
-    if (!roomData || !user) return false;
-    return (roomData.players || []).some(p => p.uid === user.uid);
-  }, [roomData, user]);
-
-  const voice = useVoiceChat({
-    roomCode: activeRoomCode,
-    userId: user?.uid,
-    players: roomData?.players || [],
-    enabled: isAdmitted
-  });
-
-  // Auto-dismiss banner after 5s
-  useEffect(() => {
-    if (!bannerMessage) return;
-    const t = setTimeout(() => setBannerMessage(null), 5000);
-    return () => clearTimeout(t);
-  }, [bannerMessage]);
-
-  // ============================================================================
-  // 7. ROOM CREATION, JOINING & HOST APPROVAL ACTIONS
-  // ============================================================================
-  const handleCreateRoom = async () => {
-    if (!user) return;
-    const cleanName = nickname.trim() || `Player_${user.uid.slice(0, 4)}`;
-    setLoadingAction(true);
-    try {
-      const code = generateRoomCode();
-      const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'chromavault_rooms', code);
-
-      const hostPlayer = {
-        uid: user.uid,
-        name: cleanName,
-        avatar,
-        points: 0,
-        claimedPrizes: [],
-        tokens: { skip: 0, steal: 0, double: 0 },
-        skipNextTurn: false,
-        doubledRequirement: false
-      };
-
-      const initialRoom = {
-        code,
-        hostId: user.uid,
-        isPrivate: isPrivateRoom,
-        status: 'lobby', // 'lobby' | 'playing' | 'finished'
-        players: [hostPlayer],
-        pendingPlayers: [],
-        turnIndex: 0,
-        roundNumber: 1,
-        finalRoundTriggered: false,
-        finalRoundStartTurnIndex: null,
-        targetPoints: 25,
-        claimedPool: {}, // prizeId -> ownerUid
-        turnState: {
-          hasRolled: false,
-          rerollsLeft: 1,
-          dice: { red: 1, yellow: 2, blue: 3, purple: 4, green: 5, black: 6 },
-          claimedThisTurn: [],
-          unbankedPoints: 0,
-          requirement: 3,
-          abyssalPactActive: false
-        },
-        winnerInfo: null,
-        logs: [`${cleanName} created the vault room (${isPrivateRoom ? 'Private - Approval Required' : 'Open'}).`],
-        createdAt: Date.now()
-      };
-
-      await setDoc(roomRef, initialRoom);
-      setActiveRoomCode(code);
-    } catch (err) {
-      setBannerMessage({ type: 'error', text: 'Failed to create room. Please try again.' });
-    } finally {
-      setLoadingAction(false);
-    }
-  };
-
-  const handleJoinRoom = async () => {
-    if (!user) return;
-    const code = roomCodeInput.trim().toUpperCase();
-    if (code.length < 4) {
-      setBannerMessage({ type: 'error', text: 'Please enter a valid 6-character Room Code.' });
-      return;
-    }
-
-    const cleanName = nickname.trim() || `Player_${user.uid.slice(0, 4)}`;
-    setLoadingAction(true);
-    try {
-      const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'chromavault_rooms', code);
-      const snap = await getDoc(roomRef);
-      if (!snap.exists()) {
-        setBannerMessage({ type: 'error', text: `Room "${code}" not found.` });
-        setLoadingAction(false);
-        return;
-      }
-
-      const data = snap.data();
-      const alreadyIn = (data.players || []).some(p => p.uid === user.uid);
-      const alreadyPending = (data.pendingPlayers || []).some(p => p.uid === user.uid);
-
-      if (alreadyIn || alreadyPending) {
-        setActiveRoomCode(code);
-        setLoadingAction(false);
-        return;
-      }
-
-      if ((data.players || []).length >= 6) {
-        setBannerMessage({ type: 'error', text: 'This room already has the maximum 6 players.' });
-        setLoadingAction(false);
-        return;
-      }
-
-      if (data.status !== 'lobby' && data.isPrivate) {
-        setBannerMessage({ type: 'error', text: 'This game is already in progress.' });
-        setLoadingAction(false);
-        return;
-      }
-
-      const newPlayer = {
-        uid: user.uid,
-        name: cleanName,
-        avatar,
-        points: 0,
-        claimedPrizes: [],
-        tokens: { skip: 0, steal: 0, double: 0 },
-        skipNextTurn: false,
-        doubledRequirement: false
-      };
-
-      if (data.isPrivate) {
-        await updateDoc(roomRef, {
-          pendingPlayers: [...(data.pendingPlayers || []), newPlayer],
-          logs: [`${cleanName} requested entry to the private room.`, ...(data.logs || []).slice(0, 29)]
-        });
-      } else {
-        await updateDoc(roomRef, {
-          players: [...(data.players || []), newPlayer],
-          logs: [`${cleanName} joined the room.`, ...(data.logs || []).slice(0, 29)]
-        });
-      }
-
-      setActiveRoomCode(code);
-    } catch (err) {
-      setBannerMessage({ type: 'error', text: 'Error joining room.' });
-    } finally {
-      setLoadingAction(false);
-    }
-  };
-
-  const handleApprovePlayer = async (pendingPlayer) => {
-    if (!roomData || roomData.hostId !== user?.uid) return;
-    if ((roomData.players || []).length >= 6) {
-      setBannerMessage({ type: 'error', text: 'Room is full (max 6 players).' });
-      return;
-    }
-    const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'chromavault_rooms', roomData.code);
-    const updatedPending = (roomData.pendingPlayers || []).filter(p => p.uid !== pendingPlayer.uid);
-    const updatedPlayers = [...(roomData.players || []), pendingPlayer];
-    await updateDoc(roomRef, {
-      pendingPlayers: updatedPending,
-      players: updatedPlayers,
-      logs: [`Host admitted ${pendingPlayer.name} into the vault.`, ...(roomData.logs || []).slice(0, 29)]
-    });
-  };
-
-  const handleRejectPlayer = async (pendingPlayer) => {
-    if (!roomData || roomData.hostId !== user?.uid) return;
-    const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'chromavault_rooms', roomData.code);
-    const updatedPending = (roomData.pendingPlayers || []).filter(p => p.uid !== pendingPlayer.uid);
-    await updateDoc(roomRef, {
-      pendingPlayers: updatedPending,
-      logs: [`Host declined ${pendingPlayer.name}'s request.`, ...(roomData.logs || []).slice(0, 29)]
-    });
-  };
-
-  const handleToggleRoomPrivacy = async () => {
-    if (!roomData || roomData.hostId !== user?.uid) return;
-    const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'chromavault_rooms', roomData.code);
-    const nextPrivacy = !roomData.isPrivate;
-    await updateDoc(roomRef, {
-      isPrivate: nextPrivacy,
-      logs: [`Host set room to ${nextPrivacy ? 'Private (Approval Required)' : 'Open Entry'}.`, ...(roomData.logs || []).slice(0, 29)]
-    });
-  };
-
-  const handleCopyInvite = () => {
-    if (!roomData) return;
-    const url = `${window.location.origin}${window.location.pathname}?room=${roomData.code}`;
-    navigator.clipboard?.writeText(url).catch(() => {});
-    setCopiedCode(true);
-    setBannerMessage({ type: 'success', text: `Invite link & Room Code (${roomData.code}) copied!` });
-    setTimeout(() => setCopiedCode(false), 2500);
-  };
-
-  const handleLeaveRoom = async () => {
-    if (!roomData || !user) {
-      setActiveRoomCode('');
-      return;
-    }
-    try {
-      const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'chromavault_rooms', roomData.code);
-      const remainingPlayers = (roomData.players || []).filter(p => p.uid !== user.uid);
-      const remainingPending = (roomData.pendingPlayers || []).filter(p => p.uid !== user.uid);
-
-      if (remainingPlayers.length === 0) {
-        await deleteDoc(roomRef);
-      } else {
-        const nextHost = roomData.hostId === user.uid ? remainingPlayers[0].uid : roomData.hostId;
-        const safeTurnIdx = roomData.turnIndex % remainingPlayers.length;
-        await updateDoc(roomRef, {
-          hostId: nextHost,
-          players: remainingPlayers,
-          pendingPlayers: remainingPending,
-          turnIndex: safeTurnIdx,
-          logs: [`${nickname} left the room.`, ...(roomData.logs || []).slice(0, 29)]
-        });
-      }
-    } catch (e) {
-      // Ignore leave errors
-    } finally {
-      setActiveRoomCode('');
-      setRoomData(null);
-    }
-  };
-
-  // ============================================================================
-  // 8. GAMEPLAY ENGINE & TURN LOGIC
-  // ============================================================================
-  const handleStartGame = async () => {
-    if (!roomData || roomData.hostId !== user?.uid) return;
-    if (roomData.players.length < 2) {
-      setBannerMessage({ type: 'error', text: 'At least 2 players are needed to start.' });
-      return;
-    }
-    const targetPts = roomData.players.length <= 3 ? 25 : 20;
-    const resetPlayers = roomData.players.map(p => ({
-      ...p,
-      points: 0,
-      claimedPrizes: [],
-      tokens: { skip: 0, steal: 0, double: 0 },
-      skipNextTurn: false,
-      doubledRequirement: false
-    }));
-
-    const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'chromavault_rooms', roomData.code);
-    await updateDoc(roomRef, {
-      status: 'playing',
-      players: resetPlayers,
-      turnIndex: 0,
-      roundNumber: 1,
-      finalRoundTriggered: false,
-      finalRoundStartTurnIndex: null,
-      targetPoints: targetPts,
-      claimedPool: {},
-      winnerInfo: null,
-      turnState: {
-        hasRolled: false,
-        rerollsLeft: 1,
-        dice: { red: 1, yellow: 2, blue: 3, purple: 4, green: 5, black: 6 },
-        claimedThisTurn: [],
-        unbankedPoints: 0,
-        requirement: 3,
-        abyssalPactActive: false
-      },
-      logs: [`Game started! First to ${targetPts} points (or most dice of 1 color) triggers the final round.`, ...(roomData.logs || []).slice(0, 29)]
-    });
-  };
-
-  // Evaluate Winner & Tie-Breakers
-  const computeWinner = (players) => {
-    // 1. Highest points leader
-    let maxPoints = -1;
-    players.forEach(p => {
-      if (p.points > maxPoints) maxPoints = p.points;
-    });
-    const pointLeaders = players.filter(p => p.points === maxPoints);
-
-    // 2. Highest single-color count leader
-    let maxColorCnt = -1;
-    const playerColorStats = players.map(p => {
-      const stat = getMaxSingleColorCount(p.claimedPrizes || []);
-      if (stat.maxCount > maxColorCnt) maxColorCnt = stat.maxCount;
-      return { player: p, ...stat };
-    });
-    const colorLeaders = playerColorStats
-      .filter(s => s.maxCount === maxColorCnt && maxColorCnt > 0)
-      .map(s => s.player);
-
-    // Combine unique contenders from both win paths
-    const contenderMap = {};
-    [...pointLeaders, ...colorLeaders].forEach(p => {
-      contenderMap[p.uid] = p;
-    });
-    let contenders = Object.values(contenderMap);
-
-    let winReason = '';
-    let tieBreakerColor = null;
-
-    if (contenders.length === 1) {
-      const w = contenders[0];
-      const isPointWin = pointLeaders.some(p => p.uid === w.uid);
-      winReason = isPointWin
-        ? `Most Total Points (${w.points} pts)`
-        : `Most Dice of a Single Color (${maxColorCnt} matching dice)`;
-      return { winnerUid: w.uid, winnerName: w.name, reason: winReason, tieBreakerColor: null };
-    }
-
-    // Tie-Breaker 1: Highest Total Points among tied contenders
-    let highestContenderPts = -1;
-    contenders.forEach(p => {
-      if (p.points > highestContenderPts) highestContenderPts = p.points;
-    });
-    const afterTie1 = contenders.filter(p => p.points === highestContenderPts);
-
-    if (afterTie1.length === 1) {
-      const w = afterTie1[0];
-      winReason = `Tie-Breaker 1: Highest Total Points (${w.points} pts)`;
-      return { winnerUid: w.uid, winnerName: w.name, reason: winReason, tieBreakerColor: null };
-    }
-
-    // Tie-Breaker 2: Randomized Color Tie-Breaker
-    let remaining = [...afterTie1];
-    let chosenColorObj = DICE_COLORS[Math.floor(Math.random() * DICE_COLORS.length)];
-    for (let attempt = 0; attempt < 12; attempt++) {
-      const candidateColor = DICE_COLORS[Math.floor(Math.random() * DICE_COLORS.length)];
-      let bestColorScore = -1;
-      remaining.forEach(p => {
-        const cnt = (p.claimedPrizes || []).filter(pid => pid.startsWith(`${candidateColor.id}-`)).length;
-        if (cnt > bestColorScore) bestColorScore = cnt;
-      });
-      const filtered = remaining.filter(
-        p => (p.claimedPrizes || []).filter(pid => pid.startsWith(`${candidateColor.id}-`)).length === bestColorScore
-      );
-      chosenColorObj = candidateColor;
-      if (filtered.length < remaining.length) {
-        remaining = filtered;
-      }
-      if (remaining.length === 1) break;
-    }
-
-    const finalWinner = remaining[0];
-    tieBreakerColor = chosenColorObj.id;
-    winReason = `Tie-Breaker 2: Randomized Color (${chosenColorObj.name}) majority!`;
-    return {
-      winnerUid: finalWinner.uid,
-      winnerName: finalWinner.name,
-      reason: winReason,
-      tieBreakerColor
-    };
-  };
-
-  // Advance to next player's turn (handles Skip tokens & Final Round end check)
-  const advanceTurn = async (updatedPlayers, updatedClaimedPool, extraLogs = []) => {
-    const totalPlayers = updatedPlayers.length;
-    let nextIdx = (roomData.turnIndex + 1) % totalPlayers;
-    let nextRound = roomData.roundNumber + (nextIdx === 0 ? 1 : 0);
-    let logs = [...extraLogs, ...(roomData.logs || [])];
-
-    // Check if any player hit Target Point Goal or all 36 prizes are claimed
-    const goalReached = updatedPlayers.some(p => p.points >= roomData.targetPoints);
-    const allPrizesClaimed = Object.keys(updatedClaimedPool).length >= 36;
-
-    let finalTriggered = roomData.finalRoundTriggered;
-    let finalStartIdx = roomData.finalRoundStartTurnIndex;
-
-    if (!finalTriggered && (goalReached || allPrizesClaimed)) {
-      finalTriggered = true;
-      finalStartIdx = roomData.turnIndex;
-      logs = [`FINAL ROUND TRIGGERED! Completing remaining turns in the round.`, ...logs];
-    }
-
-    // Check if final round has wrapped back around
-    if (finalTriggered && nextIdx === finalStartIdx) {
-      const winnerInfo = computeWinner(updatedPlayers);
-      const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'chromavault_rooms', roomData.code);
-      await updateDoc(roomRef, {
-        status: 'finished',
-        players: updatedPlayers,
-        claimedPool: updatedClaimedPool,
-        winnerInfo,
-        logs: [`GAME OVER! ${winnerInfo.winnerName} wins via ${winnerInfo.reason}`, ...logs.slice(0, 29)]
-      });
-      return;
-    }
-
-    // Check if next player has Skip Token active
-    let safetyCounter = 0;
-    while (updatedPlayers[nextIdx]?.skipNextTurn && safetyCounter < totalPlayers) {
-      const skippedPlayer = updatedPlayers[nextIdx];
-      logs = [`${skippedPlayer.name}'s turn was SKIPPED!`, ...logs];
-      updatedPlayers[nextIdx] = {
-        ...skippedPlayer,
-        skipNextTurn: false,
-        doubledRequirement: false // Clearing doubled requirement if skipped
-      };
-      nextIdx = (nextIdx + 1) % totalPlayers;
-      if (nextIdx === 0) nextRound++;
-      safetyCounter++;
-
-      if (finalTriggered && nextIdx === finalStartIdx) {
-        const winnerInfo = computeWinner(updatedPlayers);
-        const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'chromavault_rooms', roomData.code);
-        await updateDoc(roomRef, {
-          status: 'finished',
-          players: updatedPlayers,
-          claimedPool: updatedClaimedPool,
-          winnerInfo,
-          logs: [`GAME OVER! ${winnerInfo.winnerName} wins via ${winnerInfo.reason}`, ...logs.slice(0, 29)]
-        });
-        return;
-      }
-    }
-
-    const incomingPlayer = updatedPlayers[nextIdx];
-    const req = incomingPlayer.doubledRequirement ? 6 : 3;
-    if (incomingPlayer.doubledRequirement) {
-      updatedPlayers[nextIdx] = { ...incomingPlayer, doubledRequirement: false };
-      logs = [`${incomingPlayer.name} faces a DOUBLED point requirement (${req} pts)!`, ...logs];
-    }
-
-    const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'chromavault_rooms', roomData.code);
-    await updateDoc(roomRef, {
-      players: updatedPlayers,
-      claimedPool: updatedClaimedPool,
-      turnIndex: nextIdx,
-      roundNumber: nextRound,
-      finalRoundTriggered: finalTriggered,
-      finalRoundStartTurnIndex: finalStartIdx,
-      turnState: {
-        hasRolled: false,
-        rerollsLeft: 1,
-        dice: { red: 1, yellow: 2, blue: 3, purple: 4, green: 5, black: 6 },
-        claimedThisTurn: [],
-        unbankedPoints: 0,
-        requirement: req,
-        abyssalPactActive: false
-      },
-      logs: logs.slice(0, 30)
-    });
-  };
-
-  // Roll or Reroll Dice
-  const handleRollDice = async (isReroll = false) => {
-    if (!roomData || !user) return;
-    const currentPlayer = roomData.players[roomData.turnIndex];
-    if (currentPlayer.uid !== user.uid) return;
-
-    const ts = roomData.turnState;
-    if (!isReroll && ts.hasRolled) return;
-    if (isReroll && (!ts.hasRolled || ts.rerollsLeft <= 0)) return;
-
-    setIsRollingAnim(true);
-    setTimeout(() => setIsRollingAnim(false), 450);
-
-    const nextDice = { ...ts.dice };
-    DICE_COLORS.forEach(c => {
-      // Only roll dice that haven't been claimed during this turn
-      if (!ts.claimedThisTurn.includes(c.id)) {
-        nextDice[c.id] = Math.floor(Math.random() * 6) + 1;
-      }
-    });
-
-    const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'chromavault_rooms', roomData.code);
-    await updateDoc(roomRef, {
-      turnState: {
-        ...ts,
-        hasRolled: true,
-        rerollsLeft: isReroll ? 0 : 1,
-        dice: nextDice
-      },
-      logs: [
-        `${currentPlayer.name} ${isReroll ? 'rerolled remaining dice' : 'rolled all 6 dice'}!`,
-        ...(roomData.logs || []).slice(0, 29)
-      ]
-    });
-  };
-
-  // Claim a specific Color + Number Mystery Prize from the rolled dice
-  const handleClaimDie = async (colorId) => {
-    if (!roomData || !user) return;
-    const currentPlayer = roomData.players[roomData.turnIndex];
-    if (currentPlayer.uid !== user.uid) return;
-
-    const ts = roomData.turnState;
-    if (!ts.hasRolled || ts.claimedThisTurn.includes(colorId)) return;
-
-    const faceVal = ts.dice[colorId];
-    const prizeId = `${colorId}-${faceVal}`;
-    if (roomData.claimedPool[prizeId]) {
-      setBannerMessage({ type: 'error', text: 'That Color-Number prize is already taken!' });
-      return;
-    }
-
-    const prize = MYSTERY_PRIZES[prizeId];
-    let updatedPlayers = [...roomData.players];
-    let playerObj = { ...updatedPlayers[roomData.turnIndex] };
-    let updatedPool = { ...roomData.claimedPool, [prizeId]: playerObj.uid };
-    let newClaimedPrizes = [...(playerObj.claimedPrizes || []), prizeId];
-    let newTokens = { ...playerObj.tokens };
-    let bonusPts = prize.points;
-    let extraLogs = [`${playerObj.name} unlocked [${prize.name}] (${prizeId.toUpperCase()}): ${prize.desc}`];
-    let abyssalActive = ts.abyssalPactActive || prize.special === 'abyssal_pact';
-
-    if (prize.token) {
-      newTokens[prize.token] = (newTokens[prize.token] || 0) + 1;
-    }
-
-    // Handle Special Effects
-    if (prize.special === 'bonus_prize') {
-      const unclaimedIds = Object.keys(MYSTERY_PRIZES).filter(id => !updatedPool[id]);
-      if (unclaimedIds.length > 0) {
-        const randId = unclaimedIds[Math.floor(Math.random() * unclaimedIds.length)];
-        const randPrize = MYSTERY_PRIZES[randId];
-        updatedPool[randId] = playerObj.uid;
-        newClaimedPrizes.push(randId);
-        bonusPts += randPrize.points;
-        if (randPrize.token) {
-          newTokens[randPrize.token] = (newTokens[randPrize.token] || 0) + 1;
-        }
-        extraLogs.unshift(`Bonus Draw! ${playerObj.name} also unlocked [${randPrize.name}] (${randPrize.desc})!`);
-      }
-    } else if (prize.special === 'siphon_point') {
-      // Siphon 1 point from opponent with most points
-      let targetIdx = -1;
-      let maxOppPts = 0;
-      updatedPlayers.forEach((p, idx) => {
-        if (p.uid !== playerObj.uid && p.points > maxOppPts) {
-          maxOppPts = p.points;
-          targetIdx = idx;
-        }
-      });
-      if (targetIdx !== -1) {
-        updatedPlayers[targetIdx] = {
-          ...updatedPlayers[targetIdx],
-          points: Math.max(0, updatedPlayers[targetIdx].points - 1)
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChromaVault — Online Multiplayer</title>
+  <link
+    rel="icon"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f172a'/%3E%3Crect x='10' y='10' width='18' height='18' rx='4' fill='%23ef4444'/%3E%3Crect x='36' y='10' width='18' height='18' rx='4' fill='%23eab308'/%3E%3Crect x='10' y='36' width='18' height='18' rx='4' fill='%233b82f6'/%3E%3Crect x='36' y='36' width='18' height='18' rx='4' fill='%2322c55e'/%3E%3C/svg%3E"
+  />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useMemo } = React;
+
+    // ========================================================================
+    // 1. FIREBASE CONFIGURATION & INITIALIZATION
+    // Replace the placeholder values below with your Firebase Web App config
+    // and enable Anonymous Auth + Cloud Firestore in your Firebase Console.
+    // ========================================================================
+    const firebaseConfig = typeof __firebase_config !== 'undefined'
+      ? JSON.parse(__firebase_config)
+      : {
+          apiKey: "YOUR_FIREBASE_API_KEY",
+          authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+          projectId: "YOUR_PROJECT_ID",
+          storageBucket: "YOUR_PROJECT_ID.appspot.com",
+          messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+          appId: "YOUR_FIREBASE_APP_ID"
         };
-        bonusPts += 1;
-        extraLogs.unshift(`Oceanic Surge! ${playerObj.name} siphoned 1 point from ${updatedPlayers[targetIdx].name}!`);
-      }
-    } else if (prize.special === 'drain_token') {
-      // Remove 1 random token from an opponent who has any
-      const oppsWithTokens = updatedPlayers
-        .map((p, idx) => ({ p, idx }))
-        .filter(({ p }) => p.uid !== playerObj.uid && (p.tokens.skip + p.tokens.steal + p.tokens.double > 0));
-      if (oppsWithTokens.length > 0) {
-        const chosen = oppsWithTokens[Math.floor(Math.random() * oppsWithTokens.length)];
-        const availableTypes = ['skip', 'steal', 'double'].filter(t => chosen.p.tokens[t] > 0);
-        const strippedType = availableTypes[Math.floor(Math.random() * availableTypes.length)];
-        updatedPlayers[chosen.idx] = {
-          ...chosen.p,
-          tokens: {
-            ...chosen.p.tokens,
-            [strippedType]: chosen.p.tokens[strippedType] - 1
-          }
-        };
-        extraLogs.unshift(`Void Rift! ${chosen.p.name} lost 1 ${strippedType.toUpperCase()} token!`);
-      }
-    }
 
-    playerObj.claimedPrizes = newClaimedPrizes;
-    playerObj.tokens = newTokens;
-    updatedPlayers[roomData.turnIndex] = playerObj;
-
-    const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'chromavault_rooms', roomData.code);
-    await updateDoc(roomRef, {
-      players: updatedPlayers,
-      claimedPool: updatedPool,
-      turnState: {
-        ...ts,
-        claimedThisTurn: [...ts.claimedThisTurn, colorId],
-        unbankedPoints: ts.unbankedPoints + bonusPts,
-        abyssalPactActive: abyssalActive
-      },
-      logs: [...extraLogs, ...(roomData.logs || [])].slice(0, 30)
-    });
-  };
-
-  // End Turn & Bank Points (if requirement met)
-  const handleEndTurn = async () => {
-    if (!roomData || !user) return;
-    const currentPlayer = roomData.players[roomData.turnIndex];
-    if (currentPlayer.uid !== user.uid) return;
-
-    const ts = roomData.turnState;
-    if (!ts.hasRolled) {
-      setBannerMessage({ type: 'error', text: 'You must roll the dice before ending your turn!' });
-      return;
-    }
-
-    let updatedPlayers = [...roomData.players];
-    let playerObj = { ...updatedPlayers[roomData.turnIndex] };
-    let earnedPts = ts.unbankedPoints;
-    let logs = [];
-
-    if (earnedPts >= ts.requirement) {
-      // Check Abyssal Pact penalty if ending turn with 0 tokens
-      const totalTokens = (playerObj.tokens.skip || 0) + (playerObj.tokens.steal || 0) + (playerObj.tokens.double || 0);
-      if (ts.abyssalPactActive && totalTokens === 0) {
-        earnedPts = Math.max(0, earnedPts - 2);
-        logs.push(`Abyssal Pact penalty! ${playerObj.name} ended with 0 tokens (-2 pts).`);
-      }
-      playerObj.points += earnedPts;
-      logs.push(`${playerObj.name} met the ${ts.requirement}-pt requirement and banked +${earnedPts} points!`);
-    } else {
-      logs.push(`${playerObj.name} scored ${earnedPts}/${ts.requirement} pts — requirement not met, 0 points banked.`);
-    }
-
-    updatedPlayers[roomData.turnIndex] = playerObj;
-    await advanceTurn(updatedPlayers, roomData.claimedPool, logs);
-  };
-
-  // ============================================================================
-  // 9. ADVANTAGE TOKEN EXECUTION (SKIP, STEAL, DOUBLE)
-  // ============================================================================
-  const handleUseDoubleToken = async () => {
-    if (!roomData || !user) return;
-    const myIdx = roomData.players.findIndex(p => p.uid === user.uid);
-    if (myIdx === -1) return;
-    const me = roomData.players[myIdx];
-    if ((me.tokens.double || 0) <= 0) return;
-
-    const nextPlayerIdx = (roomData.turnIndex + 1) % roomData.players.length;
-    const nextPlayer = roomData.players[nextPlayerIdx];
-    if (nextPlayer.uid === me.uid) {
-      setBannerMessage({ type: 'error', text: 'You cannot double your own requirement!' });
-      return;
-    }
-
-    const updatedPlayers = [...roomData.players];
-    updatedPlayers[myIdx] = {
-      ...me,
-      tokens: { ...me.tokens, double: me.tokens.double - 1 }
-    };
-    updatedPlayers[nextPlayerIdx] = {
-      ...nextPlayer,
-      doubledRequirement: true
-    };
-
-    const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'chromavault_rooms', roomData.code);
-    await updateDoc(roomRef, {
-      players: updatedPlayers,
-      logs: [
-        `${me.name} played a DOUBLE TOKEN! ${nextPlayer.name}'s next point requirement is doubled to 6!`,
-        ...(roomData.logs || []).slice(0, 29)
-      ]
-    });
-    setBannerMessage({ type: 'success', text: `Doubled ${nextPlayer.name}'s next point requirement!` });
-  };
-
-  const handleConfirmSkipToken = async (targetUid) => {
-    if (!roomData || !user) return;
-    const myIdx = roomData.players.findIndex(p => p.uid === user.uid);
-    const targetIdx = roomData.players.findIndex(p => p.uid === targetUid);
-    if (myIdx === -1 || targetIdx === -1) return;
-
-    const me = roomData.players[myIdx];
-    const target = roomData.players[targetIdx];
-    if ((me.tokens.skip || 0) <= 0) return;
-
-    const updatedPlayers = [...roomData.players];
-    updatedPlayers[myIdx] = {
-      ...me,
-      tokens: { ...me.tokens, skip: me.tokens.skip - 1 }
-    };
-    updatedPlayers[targetIdx] = {
-      ...target,
-      skipNextTurn: true
-    };
-
-    const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'chromavault_rooms', roomData.code);
-    await updateDoc(roomRef, {
-      players: updatedPlayers,
-      logs: [
-        `${me.name} played a SKIP TOKEN targeting ${target.name}!`,
-        ...(roomData.logs || []).slice(0, 29)
-      ]
-    });
-    setTokenModal(null);
-    setBannerMessage({ type: 'success', text: `${target.name} will skip their next turn!` });
-  };
-
-  const handleConfirmStealToken = async (targetUid, prizeId) => {
-    if (!roomData || !user) return;
-    const myIdx = roomData.players.findIndex(p => p.uid === user.uid);
-    const targetIdx = roomData.players.findIndex(p => p.uid === targetUid);
-    if (myIdx === -1 || targetIdx === -1) return;
-
-    const me = roomData.players[myIdx];
-    const target = roomData.players[targetIdx];
-    if ((me.tokens.steal || 0) <= 0) return;
-
-    const prize = MYSTERY_PRIZES[prizeId];
-    if (!prize) return;
-
-    const updatedPlayers = [...roomData.players];
-    updatedPlayers[myIdx] = {
-      ...me,
-      points: me.points + prize.points,
-      claimedPrizes: [...(me.claimedPrizes || []), prizeId],
-      tokens: { ...me.tokens, steal: me.tokens.steal - 1 }
-    };
-    updatedPlayers[targetIdx] = {
-      ...target,
-      points: Math.max(0, target.points - prize.points),
-      claimedPrizes: (target.claimedPrizes || []).filter(id => id !== prizeId)
-    };
-
-    const updatedPool = { ...roomData.claimedPool, [prizeId]: me.uid };
-
-    const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'chromavault_rooms', roomData.code);
-    await updateDoc(roomRef, {
-      players: updatedPlayers,
-      claimedPool: updatedPool,
-      logs: [
-        `${me.name} played a STEAL TOKEN and took [${prize.name}] (${prizeId.toUpperCase()}) from ${target.name}!`,
-        ...(roomData.logs || []).slice(0, 29)
-      ]
-    });
-    setTokenModal(null);
-    setSelectedStealTarget(null);
-    setBannerMessage({ type: 'success', text: `Stole ${prize.name} from ${target.name}!` });
-  };
-
-  // ============================================================================
-  // 10. VIEW RENDERING: LANDING / LOBBY / WAITING / ACTIVE GAME
-  // ============================================================================
-  const me = useMemo(() => {
-    if (!roomData || !user) return null;
-    return (roomData.players || []).find(p => p.uid === user.uid) || null;
-  }, [roomData, user]);
-
-  const isPendingApproval = useMemo(() => {
-    if (!roomData || !user) return false;
-    return (roomData.pendingPlayers || []).some(p => p.uid === user.uid);
-  }, [roomData, user]);
-
-  // --------------------------------------------------------------------------
-  // VIEW A: HOME SCREEN (CREATE OR JOIN ROOM)
-  // --------------------------------------------------------------------------
-  if (!activeRoomCode || (!roomData && !loadingAction)) {
-    return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between p-4 sm:p-6">
-        <RulebookModal isOpen={rulebookOpen} onClose={() => setRulebookOpen(false)} />
-
-        {/* Top Bar */}
-        <header className="max-w-5xl w-full mx-auto flex items-center justify-between py-2">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-400 via-rose-500 to-purple-600 p-0.5 shadow-lg">
-              <div className="w-full h-full bg-slate-950 rounded-[14px] flex items-center justify-center">
-                <Dices className="w-6 h-6 text-amber-400" />
-              </div>
-            </div>
-            <div>
-              <h1 className="text-2xl font-black tracking-tight bg-gradient-to-r from-amber-300 via-rose-300 to-purple-300 bg-clip-text text-transparent">
-                CHROMAVAULT
-              </h1>
-              <p className="text-xs text-slate-400">Online Multiplayer • Live Voice Chat</p>
-            </div>
-          </div>
-
-          <button
-            onClick={() => setRulebookOpen(true)}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-sm font-semibold text-amber-300 transition"
-          >
-            <BookOpen className="w-4 h-4" />
-            <span>Rulebook</span>
-          </button>
-        </header>
-
-        {/* Main Card */}
-        <main className="max-w-4xl w-full mx-auto my-8 space-y-6">
-          {bannerMessage && (
-            <div
-              className={`p-4 rounded-2xl border flex items-center justify-between ${
-                bannerMessage.type === 'error'
-                  ? 'bg-rose-950/80 border-rose-500/50 text-rose-200'
-                  : 'bg-emerald-950/80 border-emerald-500/50 text-emerald-200'
-              }`}
-            >
-              <span className="text-sm font-medium">{bannerMessage.text}</span>
-              <button onClick={() => setBannerMessage(null)}>
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          )}
-
-          {/* Profile Customization */}
-          <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 shadow-xl">
-            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-400 mb-4">
-              1. Your Player Identity
-            </h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-2">Display Nickname</label>
-                <input
-                  type="text"
-                  maxLength={18}
-                  value={nickname}
-                  onChange={(e) => setNickname(e.target.value)}
-                  placeholder="Enter your nickname..."
-                  className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-400 focus:outline-none text-white font-semibold"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-2">Choose Avatar</label>
-                <div className="flex flex-wrap gap-2">
-                  {AVATARS.map(av => (
-                    <button
-                      key={av}
-                      type="button"
-                      onClick={() => setAvatar(av)}
-                      className={`w-10 h-10 rounded-xl text-xl flex items-center justify-center transition ${
-                        avatar === av
-                          ? 'bg-amber-400/20 border-2 border-amber-400 scale-110'
-                          : 'bg-slate-950 border border-slate-800 hover:border-slate-600'
-                      }`}
-                    >
-                      {av}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Create vs Join Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Host New Private Room */}
-            <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 flex flex-col justify-between shadow-xl">
-              <div>
-                <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 mb-4">
-                  <Crown className="w-6 h-6" />
-                </div>
-                <h3 className="text-xl font-bold text-white mb-1">Host a Game Room</h3>
-                <p className="text-sm text-slate-400 mb-5">
-                  Create a cross-device room with live voice chat and invite up to 6 players.
-                </p>
-
-                {/* Privacy Toggle */}
-                <div
-                  onClick={() => setIsPrivateRoom(!isPrivateRoom)}
-                  className="cursor-pointer p-3.5 rounded-2xl bg-slate-950 border border-slate-800 hover:border-slate-700 flex items-center justify-between mb-6 transition"
-                >
-                  <div className="flex items-center gap-3">
-                    {isPrivateRoom ? (
-                      <Lock className="w-5 h-5 text-amber-400" />
-                    ) : (
-                      <Unlock className="w-5 h-5 text-emerald-400" />
-                    )}
-                    <div>
-                      <div className="text-sm font-bold text-white">
-                        {isPrivateRoom ? 'Private Room (Host Approval)' : 'Open Room (Instant Join)'}
-                      </div>
-                      <div className="text-xs text-slate-400">
-                        {isPrivateRoom
-                          ? 'Guests wait in lobby until you allow them in'
-                          : 'Anyone with the room code enters immediately'}
-                      </div>
-                    </div>
-                  </div>
-                  <div
-                    className={`w-11 h-6 rounded-full p-1 transition ${
-                      isPrivateRoom ? 'bg-amber-500' : 'bg-slate-700'
-                    }`}
-                  >
-                    <div
-                      className={`w-4 h-4 rounded-full bg-white transition-transform ${
-                        isPrivateRoom ? 'translate-x-5' : 'translate-x-0'
-                      }`}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <button
-                onClick={handleCreateRoom}
-                disabled={loadingAction || !user}
-                className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-extrabold text-base shadow-lg shadow-amber-500/20 transition active:scale-98 disabled:opacity-50"
-              >
-                {loadingAction ? 'Creating Vault...' : 'Create Private Room'}
-              </button>
-            </div>
-
-            {/* Join Existing Room */}
-            <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 flex flex-col justify-between shadow-xl">
-              <div>
-                <div className="w-12 h-12 rounded-2xl bg-purple-500/15 border border-purple-500/30 flex items-center justify-center text-purple-400 mb-4">
-                  <Users className="w-6 h-6" />
-                </div>
-                <h3 className="text-xl font-bold text-white mb-1">Join with Room Code</h3>
-                <p className="text-sm text-slate-400 mb-5">
-                  Enter the 6-character code shared by your host on any phone, tablet, or computer.
-                </p>
-
-                <div className="mb-6">
-                  <label className="block text-xs font-semibold text-slate-300 mb-2">6-Character Room Code</label>
-                  <input
-                    type="text"
-                    maxLength={6}
-                    value={roomCodeInput}
-                    onChange={(e) => setRoomCodeInput(e.target.value.toUpperCase())}
-                    placeholder="e.g. X7K9PA"
-                    className="w-full px-4 py-3.5 rounded-2xl bg-slate-950 border border-slate-700 focus:border-purple-400 focus:outline-none text-center text-2xl font-black tracking-[0.25em] text-white uppercase"
-                  />
-                </div>
-              </div>
-
-              <button
-                onClick={handleJoinRoom}
-                disabled={loadingAction || !user || roomCodeInput.trim().length < 4}
-                className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-extrabold text-base shadow-lg shadow-purple-600/20 transition active:scale-98 disabled:opacity-50"
-              >
-                {loadingAction ? 'Connecting...' : 'Request to Join Room'}
-              </button>
-            </div>
-          </div>
-        </main>
-
-        {/* Footer 6-Color Preview */}
-        <footer className="max-w-5xl w-full mx-auto py-3 flex flex-wrap items-center justify-center gap-3 text-xs text-slate-500">
-          {DICE_COLORS.map(c => (
-            <span key={c.id} className="flex items-center gap-1.5">
-              <span className={`w-2.5 h-2.5 rounded-full ${c.bg} border ${c.border}`} />
-              {c.name}
-            </span>
-          ))}
-        </footer>
-      </div>
+    const hasValidFirebaseConfig = Boolean(
+      firebaseConfig &&
+      firebaseConfig.apiKey &&
+      !String(firebaseConfig.apiKey).startsWith("YOUR_") &&
+      firebaseConfig.projectId &&
+      !String(firebaseConfig.projectId).startsWith("YOUR_")
     );
-  }
 
-  // --------------------------------------------------------------------------
-  // VIEW B: WAITING FOR HOST APPROVAL SCREEN
-  // --------------------------------------------------------------------------
-  if (isPendingApproval && !isAdmitted) {
-    return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center shadow-2xl space-y-5">
-          <div className="w-16 h-16 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center mx-auto text-amber-400 animate-pulse">
-            <Lock className="w-8 h-8" />
-          </div>
-          <h2 className="text-2xl font-extrabold text-white">Waiting for Host Approval</h2>
-          <p className="text-sm text-slate-400">
-            You requested to join private room <strong className="text-amber-300 font-mono">{roomData?.code}</strong> as{' '}
-            <strong className="text-white">{avatar} {nickname}</strong>. Once the host allows you in, you will enter automatically!
-          </p>
-          <button
-            onClick={handleLeaveRoom}
-            className="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-sm transition"
-          >
-            Cancel Request
-          </button>
-        </div>
-      </div>
-    );
-  }
+    let app = null;
+    let auth = null;
+    let db = null;
 
-  // --------------------------------------------------------------------------
-  // VIEW C: LOBBY & ACTIVE GAME SCREEN
-  // --------------------------------------------------------------------------
-  if (!roomData) return null;
+    if (hasValidFirebaseConfig) {
+      if (!firebase.apps.length) {
+        app = firebase.initializeApp(firebaseConfig);
+      } else {
+        app = firebase.app();
+      }
+      auth = firebase.auth();
+      db = firebase.firestore();
+    }
 
-  const isHost = roomData.hostId === user?.uid;
-  const currentTurnPlayer = roomData.players[roomData.turnIndex];
-  const isMyTurn = roomData.status === 'playing' && currentTurnPlayer?.uid === user?.uid;
-  const ts = roomData.turnState;
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'chromavault-default';
 
-  // Filter vault prizes
-  const allPrizeList = Object.values(MYSTERY_PRIZES).filter(p =>
-    vaultFilterColor === 'all' ? true : p.color === vaultFilterColor
-  );
+    // ========================================================================
+    // 2. GAME CONSTANTS & 36 MYSTERY PRIZE MATRIX
+    // ========================================================================
+    const DICE_COLORS = [
+      { id: 'red', name: 'Red', hex: '#ef4444', bg: 'bg-red-600', border: 'border-red-400', text: 'text-red-400', badge: 'bg-red-500/20 text-red-300 border-red-500/40', shadow: 'shadow-red-500/30' },
+      { id: 'yellow', name: 'Yellow', hex: '#eab308', bg: 'bg-yellow-500', border: 'border-yellow-300', text: 'text-yellow-300', badge: 'bg-yellow-500/20 text-yellow-200 border-yellow-500/40', shadow: 'shadow-yellow-500/30' },
+      { id: 'blue', name: 'Blue', hex: '#3b82f6', bg: 'bg-blue-600', border: 'border-blue-400', text: 'text-blue-400', badge: 'bg-blue-500/20 text-blue-300 border-blue-500/40', shadow: 'shadow-blue-500/30' },
+      { id: 'purple', name: 'Purple', hex: '#a855f7', bg: 'bg-purple-600', border: 'border-purple-400', text: 'text-purple-400', badge: 'bg-purple-500/20 text-purple-300 border-purple-500/40', shadow: 'shadow-purple-500/30' },
+      { id: 'green', name: 'Green', hex: '#22c55e', bg: 'bg-emerald-600', border: 'border-emerald-400', text: 'text-emerald-400', badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40', shadow: 'shadow-emerald-500/30' },
+      { id: 'black', name: 'Black', hex: '#1e293b', bg: 'bg-slate-900', border: 'border-slate-500', text: 'text-slate-300', badge: 'bg-slate-700/60 text-slate-200 border-slate-500/60', shadow: 'shadow-slate-950/60' }
+    ];
 
-  // Opponents with stealable prizes
-  const opponentsWithPrizes = roomData.players.filter(
-    p => p.uid !== user?.uid && (p.claimedPrizes || []).length > 0
-  );
+    const AVATARS = ['🦊', '🐉', '🦉', '🐺', '🦁', '🐙', '🦄', '🐼', '🐯', '🦅', '🦈', '🦚'];
 
-  return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      <RulebookModal isOpen={rulebookOpen} onClose={() => setRulebookOpen(false)} />
+    const MYSTERY_PRIZES = {
+      'red-1': { id: 'red-1', color: 'red', number: 1, name: 'Crimson Spark', points: 2, token: null, special: null, desc: '+2 points' },
+      'red-2': { id: 'red-2', color: 'red', number: 2, name: 'Ember Leap', points: 0, token: 'skip', special: null, desc: 'Gain 1 Skip token' },
+      'red-3': { id: 'red-3', color: 'red', number: 3, name: 'Flare Thief', points: 0, token: 'steal', special: null, desc: 'Gain 1 Steal token' },
+      'red-4': { id: 'red-4', color: 'red', number: 4, name: 'Heat Surge', points: 0, token: 'double', special: null, desc: 'Gain 1 Double token' },
+      'red-5': { id: 'red-5', color: 'red', number: 5, name: 'Ruby Cache', points: 4, token: null, special: null, desc: '+4 points' },
+      'red-6': { id: 'red-6', color: 'red', number: 6, name: 'Inferno Jackpot', points: 6, token: null, special: 'bonus_prize', desc: '+6 points & draw 1 random unclaimed prize' },
 
-      {/* Token Target Modal (Skip or Steal) */}
-      {tokenModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-extrabold text-white flex items-center gap-2">
-                {tokenModal.type === 'skip' ? (
-                  <>
-                    <FastForward className="w-5 h-5 text-cyan-400" /> Use Skip Token
-                  </>
-                ) : (
-                  <>
-                    <Hand className="w-5 h-5 text-rose-400" /> Use Steal Token
-                  </>
-                )}
-              </h3>
-              <button
-                onClick={() => {
-                  setTokenModal(null);
-                  setSelectedStealTarget(null);
-                }}
-                className="p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+      'yellow-1': { id: 'yellow-1', color: 'yellow', number: 1, name: 'Sunbeam', points: 1, token: null, special: 'bonus_prize', desc: '+1 point & draw 1 random unclaimed prize' },
+      'yellow-2': { id: 'yellow-2', color: 'yellow', number: 2, name: 'Gold Rush', points: 3, token: null, special: null, desc: '+3 points' },
+      'yellow-3': { id: 'yellow-3', color: 'yellow', number: 3, name: 'Flash Skip', points: 0, token: 'skip', special: null, desc: 'Gain 1 Skip token' },
+      'yellow-4': { id: 'yellow-4', color: 'yellow', number: 4, name: 'Amber Vault', points: 4, token: null, special: null, desc: '+4 points' },
+      'yellow-5': { id: 'yellow-5', color: 'yellow', number: 5, name: 'Solar Flare', points: 0, token: 'double', special: null, desc: 'Gain 1 Double token' },
+      'yellow-6': { id: 'yellow-6', color: 'yellow', number: 6, name: 'Crown of Light', points: 5, token: 'steal', special: null, desc: '+5 points & gain 1 Steal token' },
 
-            {tokenModal.type === 'skip' ? (
-              <div className="space-y-3">
-                <p className="text-sm text-slate-400">Choose an opponent to skip their next turn:</p>
-                {roomData.players
-                  .filter(p => p.uid !== user?.uid)
-                  .map(opp => (
-                    <button
-                      key={opp.uid}
-                      onClick={() => handleConfirmSkipToken(opp.uid)}
-                      disabled={opp.skipNextTurn}
-                      className="w-full p-3.5 rounded-2xl bg-slate-950 hover:bg-slate-800 border border-slate-800 flex items-center justify-between transition disabled:opacity-50"
-                    >
-                      <span className="font-bold text-white flex items-center gap-2">
-                        <span>{opp.avatar}</span> {opp.name}
-                      </span>
-                      <span className="text-xs font-semibold text-cyan-400">
-                        {opp.skipNextTurn ? 'Already Skipped' : 'Select →'}
-                      </span>
-                    </button>
-                  ))}
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <p className="text-sm text-slate-400">Select a claimed Mystery Prize from an opponent to steal:</p>
-                {opponentsWithPrizes.length === 0 ? (
-                  <p className="text-sm text-amber-300 bg-amber-500/10 p-3 rounded-xl border border-amber-500/30">
-                    No opponents have claimed any Mystery Prizes yet!
-                  </p>
-                ) : (
-                  <div className="max-h-72 overflow-y-auto space-y-3 pr-1">
-                    {opponentsWithPrizes.map(opp => (
-                      <div key={opp.uid} className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
-                        <div className="text-xs font-bold text-slate-300">
-                          {opp.avatar} {opp.name}'s Prizes:
-                        </div>
-                        <div className="grid grid-cols-1 gap-1.5">
-                          {(opp.claimedPrizes || []).map(pid => {
-                            const pr = MYSTERY_PRIZES[pid];
-                            const cm = getColorMeta(pr.color);
-                            return (
-                              <button
-                                key={pid}
-                                onClick={() => handleConfirmStealToken(opp.uid, pid)}
-                                className="flex items-center justify-between p-2.5 rounded-xl bg-slate-900 hover:bg-rose-950/60 border border-slate-800 hover:border-rose-500/50 text-left transition"
-                              >
-                                <div>
-                                  <span className={`text-xs font-bold uppercase mr-2 ${cm.text}`}>
-                                    {pid}
-                                  </span>
-                                  <span className="text-xs font-bold text-white">{pr.name}</span>
-                                  <div className="text-[11px] text-slate-400">{pr.desc}</div>
-                                </div>
-                                <span className="text-xs font-bold text-rose-400">Steal</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      'blue-1': { id: 'blue-1', color: 'blue', number: 1, name: 'Tide Pool', points: 2, token: null, special: null, desc: '+2 points' },
+      'blue-2': { id: 'blue-2', color: 'blue', number: 2, name: 'Current Shift', points: 0, token: 'steal', special: null, desc: 'Gain 1 Steal token' },
+      'blue-3': { id: 'blue-3', color: 'blue', number: 3, name: 'Deep Freeze', points: 0, token: 'skip', special: null, desc: 'Gain 1 Skip token' },
+      'blue-4': { id: 'blue-4', color: 'blue', number: 4, name: 'Sapphire Crest', points: 4, token: null, special: null, desc: '+4 points' },
+      'blue-5': { id: 'blue-5', color: 'blue', number: 5, name: 'Riptide', points: 0, token: 'double', special: null, desc: 'Gain 1 Double token' },
+      'blue-6': { id: 'blue-6', color: 'blue', number: 6, name: 'Oceanic Surge', points: 5, token: null, special: 'siphon_point', desc: '+5 points & siphon 1 point from leader' },
 
-      {/* ======================================================================
-          TOP HEADER: ROOM CODE, VOICE MIC BAR & RULEBOOK
-      ====================================================================== */}
-      <header className="bg-slate-900/95 border-b border-slate-800 px-3 sm:px-6 py-3 sticky top-0 z-30 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-          {/* Brand & Room Code */}
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2">
-              <Dices className="w-6 h-6 text-amber-400" />
-              <span className="font-black text-lg tracking-tight text-white hidden sm:inline">CHROMAVAULT</span>
-            </div>
+      'purple-1': { id: 'purple-1', color: 'purple', number: 1, name: 'Mystic Whisp', points: 0, token: 'skip', special: null, desc: 'Gain 1 Skip token' },
+      'purple-2': { id: 'purple-2', color: 'purple', number: 2, name: 'Shadow Hand', points: 0, token: 'steal', special: null, desc: 'Gain 1 Steal token' },
+      'purple-3': { id: 'purple-3', color: 'purple', number: 3, name: 'Hex Seal', points: 0, token: 'double', special: null, desc: 'Gain 1 Double token' },
+      'purple-4': { id: 'purple-4', color: 'purple', number: 4, name: 'Amethyst Orb', points: 4, token: null, special: null, desc: '+4 points' },
+      'purple-5': { id: 'purple-5', color: 'purple', number: 5, name: 'Void Rift', points: 3, token: null, special: 'drain_token', desc: '+3 points & strip 1 random token from an opponent' },
+      'purple-6': { id: 'purple-6', color: 'purple', number: 6, name: 'Astral Crown', points: 6, token: null, special: null, desc: '+6 points' },
 
-            <button
-              onClick={handleCopyInvite}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-700 text-xs font-mono font-bold text-amber-300 transition"
-              title="Copy Invite Link & Room Code"
-            >
-              {roomData.isPrivate ? <Lock className="w-3.5 h-3.5 text-amber-400" /> : <Unlock className="w-3.5 h-3.5 text-emerald-400" />}
-              <span>ROOM: {roomData.code}</span>
-              {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-slate-400" />}
-            </button>
-          </div>
+      'green-1': { id: 'green-1', color: 'green', number: 1, name: 'Sprout', points: 2, token: null, special: null, desc: '+2 points' },
+      'green-2': { id: 'green-2', color: 'green', number: 2, name: 'Briar Snare', points: 0, token: 'skip', special: null, desc: 'Gain 1 Skip token' },
+      'green-3': { id: 'green-3', color: 'green', number: 3, name: 'Vine Grab', points: 0, token: 'steal', special: null, desc: 'Gain 1 Steal token' },
+      'green-4': { id: 'green-4', color: 'green', number: 4, name: 'Thorny Wall', points: 0, token: 'double', special: null, desc: 'Gain 1 Double token' },
+      'green-5': { id: 'green-5', color: 'green', number: 5, name: 'Emerald Grove', points: 5, token: null, special: null, desc: '+5 points' },
+      'green-6': { id: 'green-6', color: 'green', number: 6, name: 'Ancient Canopy', points: 4, token: 'skip', special: null, desc: '+4 points & gain 1 Skip token' },
 
-          {/* Live Microphone Controls */}
-          <div className="flex items-center gap-2">
-            <button
-              onClick={voice.toggleMute}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition ${
-                !voice.micActive
-                  ? 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-200'
-                  : voice.isMuted
-                  ? 'bg-rose-500/20 border-rose-500/50 text-rose-300'
-                  : 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
-              }`}
-            >
-              {!voice.micActive ? (
-                <>
-                  <Mic className="w-4 h-4 text-amber-400" />
-                  <span>Join Voice Mic</span>
-                </>
-              ) : voice.isMuted ? (
-                <>
-                  <MicOff className="w-4 h-4 text-rose-400" />
-                  <span>Muted</span>
-                </>
-              ) : (
-                <>
-                  <Mic className="w-4 h-4 text-emerald-400 animate-pulse" />
-                  <span>Mic Live</span>
-                </>
-              )}
-            </button>
+      'black-1': { id: 'black-1', color: 'black', number: 1, name: 'Onyx Shard', points: 3, token: null, special: null, desc: '+3 points' },
+      'black-2': { id: 'black-2', color: 'black', number: 2, name: 'Eclipse', points: 0, token: 'double', special: null, desc: 'Gain 1 Double token' },
+      'black-3': { id: 'black-3', color: 'black', number: 3, name: 'Nightfall', points: 0, token: 'skip', special: null, desc: 'Gain 1 Skip token' },
+      'black-4': { id: 'black-4', color: 'black', number: 4, name: 'Obsidian Grip', points: 0, token: 'steal', special: null, desc: 'Gain 1 Steal token' },
+      'black-5': { id: 'black-5', color: 'black', number: 5, name: 'Abyssal Pact', points: 6, token: null, special: 'abyssal_pact', desc: '+6 points (lose 2 pts if banking with 0 tokens)' },
+      'black-6': { id: 'black-6', color: 'black', number: 6, name: 'Sovereign Shadow', points: 7, token: null, special: null, desc: '+7 points' }
+    };
 
-            <button
-              onClick={() => setRulebookOpen(true)}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 transition"
-              title="Rulebook"
-            >
-              <BookOpen className="w-4 h-4" />
-            </button>
+    const ICE_SERVERS = {
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' }
+      ]
+    };
 
-            <button
-              onClick={handleLeaveRoom}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-rose-950 border border-slate-700 hover:border-rose-700 text-slate-300 hover:text-rose-300 transition"
-              title="Leave Room"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+    function generateRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let result = '';
+      for (let i = 0; i < 6; i++) {
+        result += chars.charAt(Math.floor(Math.random() * chars.length));
+      }
+      return result;
+    }
 
-        {/* Mic Error Sub-bar if denied */}
-        {voice.micError && (
-          <div className="max-w-7xl mx-auto mt-2 text-xs text-rose-300 bg-rose-950/60 border border-rose-500/30 rounded-lg px-3 py-1.5 flex items-center justify-between">
-            <span>{voice.micError}</span>
-            <button onClick={voice.enableMic} className="underline font-bold">Retry</button>
-          </div>
-        )}
-      </header>
+    function getColorMeta(colorId) {
+      return DICE_COLORS.find(c => c.id === colorId) || DICE_COLORS[0];
+    }
 
-      {/* Toast Notification Banner */}
-      {bannerMessage && (
-        <div className="max-w-7xl w-full mx-auto px-4 pt-3">
+    function getMaxSingleColorCount(claimedPrizeIds = []) {
+      const counts = { red: 0, yellow: 0, blue: 0, purple: 0, green: 0, black: 0 };
+      claimedPrizeIds.forEach(pid => {
+        const color = pid.split('-')[0];
+        if (counts[color] !== undefined) counts[color]++;
+      });
+      let maxColor = 'red';
+      let maxCount = 0;
+      Object.entries(counts).forEach(([c, cnt]) => {
+        if (cnt > maxCount) {
+          maxCount = cnt;
+          maxColor = c;
+        }
+      });
+      return { maxColor, maxCount, counts };
+    }
+
+    function getTotalTokens(tokens = {}) {
+      return (tokens.skip || 0) + (tokens.steal || 0) + (tokens.double || 0);
+    }
+
+    // ========================================================================
+    // 3. TACTILE 3D-STYLED DIE COMPONENT
+    // ========================================================================
+    function GameDie({ colorId, value, isClaimed, isLockedOut, isRolling, onClick, disabled }) {
+      const meta = getColorMeta(colorId);
+      const pipMap = {
+        1: [4],
+        2: [2, 6],
+        3: [2, 4, 6],
+        4: [0, 2, 6, 8],
+        5: [0, 2, 4, 6, 8],
+        6: [0, 2, 3, 5, 6, 8]
+      };
+      const activePips = pipMap[value] || [4];
+      const isLightDie = colorId === 'yellow';
+      const pipColor = isLightDie ? 'bg-slate-950' : 'bg-white';
+      const prize = MYSTERY_PRIZES[`${colorId}-${value}`];
+
+      return (
+        <button
+          type="button"
+          onClick={onClick}
+          disabled={disabled || isClaimed || isLockedOut || isRolling}
+          className={`group flex flex-col items-center gap-2 rounded-2xl border p-3 transition-all ${
+            isClaimed
+              ? 'border-slate-700 bg-slate-900/50 opacity-55 cursor-not-allowed'
+              : isLockedOut
+              ? 'border-amber-500/30 bg-slate-900/60 opacity-65 cursor-not-allowed'
+              : disabled
+              ? 'border-slate-800 bg-slate-900/70 opacity-80 cursor-default'
+              : 'border-slate-700 bg-slate-900 hover:border-fuchsia-400 hover:-translate-y-0.5 cursor-pointer shadow-lg'
+          }`}
+        >
           <div
-            className={`px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold flex items-center justify-between ${
-              bannerMessage.type === 'error'
-                ? 'bg-rose-950/90 border-rose-500/50 text-rose-200'
-                : 'bg-emerald-950/90 border-emerald-500/50 text-emerald-200'
+            className={`grid grid-cols-3 grid-rows-3 gap-1.5 h-16 w-16 rounded-xl border-2 p-2 shadow-inner ${meta.bg} ${meta.border} ${
+              isRolling ? 'animate-bounce' : ''
             }`}
           >
-            <span>{bannerMessage.text}</span>
-            <button onClick={() => setBannerMessage(null)}>
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* ======================================================================
-          HOST APPROVAL QUEUE BANNER (WHEN GUESTS REQUEST ENTRY)
-      ====================================================================== */}
-      {isHost && (roomData.pendingPlayers || []).length > 0 && (
-        <div className="max-w-7xl w-full mx-auto px-4 pt-3">
-          <div className="bg-amber-500/15 border border-amber-500/40 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <ShieldAlert className="w-6 h-6 text-amber-400 shrink-0" />
-              <div>
-                <h4 className="text-sm font-bold text-amber-200">
-                  Private Room Entry Requests ({roomData.pendingPlayers.length})
-                </h4>
-                <p className="text-xs text-amber-300/80">
-                  Approve or decline players waiting to join your room:
-                </p>
+            {[0, 1, 2, 3, 4, 5, 6, 7, 8].map(idx => (
+              <div key={idx} className="flex items-center justify-center">
+                {activePips.includes(idx) && (
+                  <span className={`h-2.5 w-2.5 rounded-full ${pipColor} shadow`} />
+                )}
               </div>
+            ))}
+          </div>
+
+          <div className="text-center">
+            <div className="text-xs font-bold tracking-wide text-slate-200">
+              {meta.name}-{value}
             </div>
-            <div className="flex flex-wrap gap-2">
-              {roomData.pendingPlayers.map(pending => (
-                <div
-                  key={pending.uid}
-                  className="flex items-center gap-2 bg-slate-900 border border-slate-700 px-3 py-1.5 rounded-xl"
-                >
-                  <span className="text-sm font-bold text-white">
-                    {pending.avatar} {pending.name}
-                  </span>
-                  <button
-                    onClick={() => handleApprovePlayer(pending)}
-                    className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white"
-                    title="Allow Player"
-                  >
-                    <UserCheck className="w-4 h-4" />
-                  </button>
-                  <button
-                    onClick={() => handleRejectPlayer(pending)}
-                    className="p-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white"
-                    title="Decline Player"
-                  >
-                    <UserX className="w-4 h-4" />
-                  </button>
-                </div>
-              ))}
+            <div className="text-[11px] text-slate-400 truncate max-w-[104px]">
+              {prize?.name}
             </div>
           </div>
-        </div>
-      )}
 
-      {/* ======================================================================
-          LOBBY VIEW (BEFORE GAME STARTS)
-      ====================================================================== */}
-      {roomData.status === 'lobby' ? (
-        <main className="max-w-4xl w-full mx-auto p-4 sm:p-6 my-auto space-y-6">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-5">
+          <span
+            className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+              isClaimed
+                ? 'bg-slate-800 text-slate-400'
+                : isLockedOut
+                ? 'bg-amber-500/20 text-amber-300'
+                : 'bg-emerald-500/20 text-emerald-300'
+            }`}
+          >
+            {isClaimed ? 'CLAIMED' : isLockedOut ? 'TAKEN' : 'OPEN'}
+          </span>
+        </button>
+      );
+    }
+
+    // ========================================================================
+    // 4. WEBRTC LIVE VOICE CHAT MANAGER HOOK
+    // ========================================================================
+    function useVoiceChat({ roomCode, userId, players, enabled }) {
+      const [micActive, setMicActive] = useState(false);
+      const [isMuted, setIsMuted] = useState(false);
+      const [micError, setMicError] = useState(null);
+      const [speakingUsers, setSpeakingUsers] = useState({});
+      const [locallyMutedUsers, setLocallyMutedUsers] = useState({});
+
+      const localStreamRef = useRef(null);
+      const peersRef = useRef({});
+      const remoteAudiosRef = useRef({});
+      const audioContextRef = useRef(null);
+      const analyserIntervalsRef = useRef({});
+
+      const attachSpeakingDetector = (peerId, stream) => {
+        try {
+          if (!audioContextRef.current) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            audioContextRef.current = new AudioCtx();
+          }
+          const ctx = audioContextRef.current;
+          if (ctx.state === 'suspended') {
+            ctx.resume();
+          }
+          const source = ctx.createMediaStreamSource(stream);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 256;
+          source.connect(analyser);
+          const dataArray = new Uint8Array(analyser.frequencyBinCount);
+          if (analyserIntervalsRef.current[peerId]) {
+            clearInterval(analyserIntervalsRef.current[peerId]);
+          }
+          analyserIntervalsRef.current[peerId] = setInterval(() => {
+            analyser.getByteFrequencyData(dataArray);
+            let sum = 0;
+            for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
+            const avg = sum / dataArray.length;
+            const isSpeaking = avg > 18;
+            setSpeakingUsers(prev => {
+              if (prev[peerId] === isSpeaking) return prev;
+              return { ...prev, [peerId]: isSpeaking };
+            });
+          }, 150);
+        } catch (e) {}
+      };
+
+      const enableMic = async () => {
+        setMicError(null);
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          setMicError('Microphone API unavailable in this browser.');
+          return;
+        }
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          localStreamRef.current = stream;
+          setMicActive(true);
+          setIsMuted(false);
+          attachSpeakingDetector(userId, stream);
+
+          Object.values(peersRef.current).forEach(pc => {
+            stream.getTracks().forEach(track => {
+              const senders = pc.getSenders();
+              if (!senders.find(s => s.track && s.track.kind === 'audio')) {
+                pc.addTrack(track, stream);
+              }
+            });
+          });
+        } catch (err) {
+          setMicError('Mic access denied or unavailable on this device.');
+          setMicActive(false);
+        }
+      };
+
+      const toggleMute = async () => {
+        if (!micActive) {
+          await enableMic();
+          return;
+        }
+        if (localStreamRef.current) {
+          const nextMuted = !isMuted;
+          localStreamRef.current.getAudioTracks().forEach(t => {
+            t.enabled = !nextMuted;
+          });
+          setIsMuted(nextMuted);
+        }
+      };
+
+      const toggleLocalMuteUser = (targetId) => {
+        setLocallyMutedUsers(prev => {
+          const nextVal = !prev[targetId];
+          if (remoteAudiosRef.current[targetId]) {
+            remoteAudiosRef.current[targetId].muted = nextVal;
+          }
+          return { ...prev, [targetId]: nextVal };
+        });
+      };
+
+      const getOrCreatePeer = (targetId) => {
+        if (peersRef.current[targetId]) return peersRef.current[targetId];
+        const pc = new RTCPeerConnection(ICE_SERVERS);
+        peersRef.current[targetId] = pc;
+
+        if (localStreamRef.current) {
+          localStreamRef.current.getTracks().forEach(track => {
+            pc.addTrack(track, localStreamRef.current);
+          });
+        }
+
+        pc.onicecandidate = async (event) => {
+          if (event.candidate && roomCode && userId && db) {
+            try {
+              await db
+                .collection('artifacts')
+                .doc(appId)
+                .collection('public')
+                .doc('data')
+                .collection(`cv_sig_${roomCode}`)
+                .add({
+                  from: userId,
+                  to: targetId,
+                  type: 'candidate',
+                  candidate: JSON.stringify(event.candidate),
+                  ts: Date.now()
+                });
+            } catch (e) {}
+          }
+        };
+
+        pc.ontrack = (event) => {
+          const [remoteStream] = event.streams;
+          if (!remoteStream) return;
+          let audioEl = remoteAudiosRef.current[targetId];
+          if (!audioEl) {
+            audioEl = document.createElement('audio');
+            audioEl.autoplay = true;
+            audioEl.playsInline = true;
+            remoteAudiosRef.current[targetId] = audioEl;
+          }
+          audioEl.srcObject = remoteStream;
+          audioEl.muted = !!locallyMutedUsers[targetId];
+          audioEl.play().catch(() => {});
+          attachSpeakingDetector(targetId, remoteStream);
+        };
+
+        return pc;
+      };
+
+      useEffect(() => {
+        if (!enabled || !roomCode || !userId || !micActive || !players?.length || !db) return;
+        players.forEach(async (p) => {
+          if (p.uid === userId) return;
+          if (userId < p.uid) {
+            const pc = getOrCreatePeer(p.uid);
+            if (pc.signalingState === 'stable' && !pc.remoteDescription) {
+              try {
+                const offer = await pc.createOffer();
+                await pc.setLocalDescription(offer);
+                await db
+                  .collection('artifacts')
+                  .doc(appId)
+                  .collection('public')
+                  .doc('data')
+                  .collection(`cv_sig_${roomCode}`)
+                  .add({
+                    from: userId,
+                    to: p.uid,
+                    type: 'offer',
+                    sdp: JSON.stringify(offer),
+                    ts: Date.now()
+                  });
+              } catch (e) {}
+            }
+          }
+        });
+      }, [enabled, roomCode, userId, micActive, players]);
+
+      useEffect(() => {
+        if (!enabled || !roomCode || !userId || !db) return;
+        const processedIds = new Set();
+        const sigCol = db
+          .collection('artifacts')
+          .doc(appId)
+          .collection('public')
+          .doc('data')
+          .collection(`cv_sig_${roomCode}`);
+
+        const unsubscribe = sigCol.onSnapshot(
+          (snapshot) => {
+            snapshot.docChanges().forEach(async (change) => {
+              if (change.type !== 'added') return;
+              if (processedIds.has(change.doc.id)) return;
+              processedIds.add(change.doc.id);
+              const data = change.doc.data();
+              if (data.to !== userId || !data.from) return;
+              if (data.ts && Date.now() - data.ts > 45000) return;
+              const pc = getOrCreatePeer(data.from);
+              try {
+                if (data.type === 'offer') {
+                  const offerDesc = new RTCSessionDescription(JSON.parse(data.sdp));
+                  await pc.setRemoteDescription(offerDesc);
+                  const answer = await pc.createAnswer();
+                  await pc.setLocalDescription(answer);
+                  await sigCol.add({
+                    from: userId,
+                    to: data.from,
+                    type: 'answer',
+                    sdp: JSON.stringify(answer),
+                    ts: Date.now()
+                  });
+                } else if (data.type === 'answer') {
+                  if (pc.signalingState === 'have-local-offer') {
+                    const answerDesc = new RTCSessionDescription(JSON.parse(data.sdp));
+                    await pc.setRemoteDescription(answerDesc);
+                  }
+                } else if (data.type === 'candidate') {
+                  if (pc.remoteDescription) {
+                    await pc.addIceCandidate(new RTCIceCandidate(JSON.parse(data.candidate)));
+                  }
+                }
+              } catch (e) {}
+            });
+          },
+          () => {}
+        );
+
+        return () => {
+          unsubscribe();
+        };
+      }, [enabled, roomCode, userId]);
+
+      useEffect(() => {
+        return () => {
+          if (localStreamRef.current) {
+            localStreamRef.current.getTracks().forEach(t => t.stop());
+          }
+          Object.values(peersRef.current).forEach(pc => pc.close());
+          Object.values(analyserIntervalsRef.current).forEach(clearInterval);
+        };
+      }, []);
+
+      return {
+        micActive,
+        isMuted,
+        micError,
+        speakingUsers,
+        locallyMutedUsers,
+        enableMic,
+        toggleMute,
+        toggleLocalMuteUser
+      };
+    }
+
+    // ========================================================================
+    // 5. RULEBOOK MODAL COMPONENT
+    // ========================================================================
+    function RulebookModal({ isOpen, onClose }) {
+      if (!isOpen) return null;
+      return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl">
+            <div className="flex items-start justify-between border-b border-slate-800 pb-4">
               <div>
-                <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                  PRE-GAME LOBBY
-                </span>
-                <h2 className="text-2xl sm:text-3xl font-black text-white mt-2">
-                  Room Code: <span className="text-amber-400 font-mono">{roomData.code}</span>
-                </h2>
-                <p className="text-sm text-slate-400 mt-1">
-                  Share this code or invite link with friends on any device. Turn on your mic above to chat live!
-                </p>
+                <h2 className="text-2xl font-extrabold text-white">ChromaVault Official Rulebook</h2>
+                <p className="text-sm text-slate-400">Tactical 6-Die Mystery Vault Game • 2–6 Players</p>
               </div>
-
-              {isHost && (
-                <button
-                  onClick={handleToggleRoomPrivacy}
-                  className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-700 hover:border-amber-400 text-xs font-bold text-slate-200 transition self-start"
-                >
-                  {roomData.isPrivate ? (
-                    <>
-                      <Lock className="w-4 h-4 text-amber-400" />
-                      <span>Private: Approval ON</span>
-                    </>
-                  ) : (
-                    <>
-                      <Unlock className="w-4 h-4 text-emerald-400" />
-                      <span>Open: Instant Join</span>
-                    </>
-                  )}
-                </button>
-              )}
-            </div>
-
-            {/* Admitted Players List */}
-            <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
-                Players in Room ({roomData.players.length} / 6)
-              </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {roomData.players.map(p => {
-                  const isSpeaking = voice.speakingUsers[p.uid];
-                  const isRemoteMuted = voice.locallyMutedUsers[p.uid];
-                  return (
-                    <div
-                      key={p.uid}
-                      className={`p-4 rounded-2xl bg-slate-950 border flex items-center justify-between transition ${
-                        isSpeaking ? 'border-emerald-400 shadow-lg shadow-emerald-500/10' : 'border-slate-800'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="relative">
-                          <span className="w-11 h-11 rounded-xl bg-slate-800 flex items-center justify-center text-2xl">
-                            {p.avatar}
-                          </span>
-                          {isSpeaking && (
-                            <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full bg-emerald-400 ring-2 ring-slate-950 animate-ping" />
-                          )}
-                        </div>
-                        <div>
-                          <div className="font-bold text-white flex items-center gap-2">
-                            <span>{p.name}</span>
-                            {p.uid === roomData.hostId && (
-                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                                HOST
-                              </span>
-                            )}
-                            {p.uid === user?.uid && (
-                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
-                                YOU
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-xs text-slate-400">
-                            {isSpeaking ? 'Speaking...' : 'Ready to play'}
-                          </div>
-                        </div>
-                      </div>
-
-                      {p.uid !== user?.uid && (
-                        <button
-                          onClick={() => voice.toggleLocalMuteUser(p.uid)}
-                          className="p-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white"
-                          title={isRemoteMuted ? 'Unmute Player' : 'Mute Player Locally'}
-                        >
-                          {isRemoteMuted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4" />}
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Start Button (Host Only) */}
-            {isHost ? (
               <button
-                onClick={handleStartGame}
-                disabled={roomData.players.length < 2}
-                className="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-lg shadow-xl shadow-emerald-500/20 flex items-center justify-center gap-2 transition disabled:opacity-40"
+                type="button"
+                onClick={onClose}
+                className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-sm font-semibold text-slate-200 hover:bg-slate-700"
               >
-                <Play className="w-5 h-5 fill-current" />
-                <span>
-                  {roomData.players.length < 2
-                    ? 'Waiting for at least 1 more player...'
-                    : `Start ChromaVault (${roomData.players.length} Players)`}
-                </span>
+                Close
               </button>
-            ) : (
-              <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 text-center text-sm text-slate-400">
-                Waiting for the host to start the match...
-              </div>
-            )}
-          </div>
-        </main>
-      ) : (
-        /* ====================================================================
-            ACTIVE GAMEPLAY & FINISHED VICTORY SCREEN
-        ==================================================================== */
-        <main className="max-w-7xl w-full mx-auto p-3 sm:p-5 space-y-5 flex-1">
-          {/* VICTORY BANNER */}
-          {roomData.status === 'finished' && roomData.winnerInfo && (
-            <div className="bg-gradient-to-r from-amber-500/20 via-purple-500/20 to-emerald-500/20 border-2 border-amber-400 rounded-3xl p-6 text-center shadow-2xl space-y-3">
-              <div className="w-14 h-14 rounded-2xl bg-amber-400 text-slate-950 flex items-center justify-center mx-auto shadow-lg">
-                <Trophy className="w-8 h-8" />
-              </div>
-              <h2 className="text-2xl sm:text-3xl font-black text-white">
-                {roomData.winnerInfo.winnerName} Wins ChromaVault!
-              </h2>
-              <p className="text-sm sm:text-base font-semibold text-amber-300">
-                {roomData.winnerInfo.reason}
-              </p>
-              {isHost && (
-                <button
-                  onClick={handleStartGame}
-                  className="mt-2 px-6 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm transition"
-                >
-                  Play Rematch
-                </button>
-              )}
             </div>
-          )}
 
-          {/* PLAYER SCOREBOARD & VOICE STATUS STRIP */}
-          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
-            {roomData.players.map((p, idx) => {
-              const isActiveTurn = roomData.status === 'playing' && idx === roomData.turnIndex;
-              const isSpeaking = voice.speakingUsers[p.uid];
-              const isRemoteMuted = voice.locallyMutedUsers[p.uid];
-              const colorStat = getMaxSingleColorCount(p.claimedPrizes || []);
-              const topColorMeta = getColorMeta(colorStat.maxColor);
-
-              return (
-                <div
-                  key={p.uid}
-                  className={`p-3.5 rounded-2xl border transition relative ${
-                    isActiveTurn
-                      ? 'bg-slate-900 border-amber-400 ring-2 ring-amber-400/30 shadow-lg'
-                      : 'bg-slate-900/70 border-slate-800'
-                  }`}
-                >
-                  {/* Top Row: Avatar, Name & Voice Mute */}
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="relative shrink-0">
-                        <span className="w-9 h-9 rounded-xl bg-slate-800 flex items-center justify-center text-lg">
-                          {p.avatar}
-                        </span>
-                        {isSpeaking && (
-                          <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-400 ring-2 ring-slate-900" />
-                        )}
-                      </div>
-                      <div className="truncate">
-                        <div className="text-xs font-bold text-white truncate flex items-center gap-1">
-                          <span>{p.name}</span>
-                          {p.uid === user?.uid && <span className="text-[10px] text-amber-400">(You)</span>}
-                        </div>
-                        <div className="text-[11px] text-slate-400">
-                          {isActiveTurn ? (
-                            <span className="text-amber-300 font-bold">● Active Turn</span>
-                          ) : p.skipNextTurn ? (
-                            <span className="text-cyan-400 font-semibold">Skipped Next</span>
-                          ) : p.doubledRequirement ? (
-                            <span className="text-rose-400 font-semibold">2x Req Next</span>
-                          ) : (
-                            'Waiting'
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {p.uid !== user?.uid && (
-                      <button
-                        onClick={() => voice.toggleLocalMuteUser(p.uid)}
-                        className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400"
-                        title={isRemoteMuted ? 'Unmute player' : 'Mute player'}
-                      >
-                        {isRemoteMuted ? <VolumeX className="w-3.5 h-3.5 text-rose-400" /> : <Volume2 className="w-3.5 h-3.5" />}
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Dual Win Path Progress: Points & Best Single-Color Set */}
-                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800/80 text-xs">
-                    <div className="bg-slate-950/80 rounded-xl p-2">
-                      <div className="text-[10px] text-slate-400">Points</div>
-                      <div className="font-black text-base text-white">
-                        {p.points} <span className="text-[10px] font-normal text-slate-500">/ {roomData.targetPoints}</span>
-                      </div>
-                    </div>
-                    <div className="bg-slate-950/80 rounded-xl p-2">
-                      <div className="text-[10px] text-slate-400">Top Color</div>
-                      <div className={`font-black text-base ${colorStat.maxCount > 0 ? topColorMeta.text : 'text-slate-500'}`}>
-                        {colorStat.maxCount} {colorStat.maxCount > 0 ? topColorMeta.name : '-'}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Token Counts Mini-Badges */}
-                  <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400 px-1">
-                    <span title="Skip Tokens">⏭ {p.tokens?.skip || 0}</span>
-                    <span title="Steal Tokens">🤏 {p.tokens?.steal || 0}</span>
-                    <span title="Double Tokens">⚡ {p.tokens?.double || 0}</span>
-                    <span title="Total Prizes">🎁 {(p.claimedPrizes || []).length}</span>
-                  </div>
-                </div>
-              );
-            })}
-          </section>
-
-          {/* ==================================================================
-              MAIN ARENA: DICE TRAY + ADVANTAGE TOKENS + ACTIVITY LOG
-          ================================================================== */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            {/* LEFT 2 COLS: DICE TABLE & TURN CONTROLS */}
-            <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl flex flex-col justify-between space-y-6">
-              {/* Arena Header */}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                      Round {roomData.roundNumber}
-                    </span>
-                    {roomData.finalRoundTriggered && (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500/20 text-rose-300 border border-rose-500/40 animate-pulse">
-                        FINAL ROUND
-                      </span>
-                    )}
-                  </div>
-                  <h2 className="text-xl font-extrabold text-white mt-0.5">
-                    {isMyTurn ? (
-                      <span className="text-amber-400">Your Turn — Roll & Claim Mystery Prizes!</span>
-                    ) : (
-                      <span>{currentTurnPlayer?.avatar} {currentTurnPlayer?.name}'s Turn</span>
-                    )}
-                  </h2>
-                </div>
-
-                {/* Active Turn Point Requirement Pill */}
-                <div className="flex items-center gap-3">
-                  <div
-                    className={`px-3.5 py-2 rounded-2xl border text-right ${
-                      ts.requirement >= 6
-                        ? 'bg-rose-950/60 border-rose-500/50 text-rose-200'
-                        : 'bg-slate-950 border-slate-800 text-slate-200'
-                    }`}
-                  >
-                    <div className="text-[10px] uppercase font-bold text-slate-400">
-                      Turn Bank Progress {ts.requirement >= 6 && '(DOUBLED!)'}
-                    </div>
-                    <div className="text-sm font-black">
-                      <span className={ts.unbankedPoints >= ts.requirement ? 'text-emerald-400' : 'text-amber-300'}>
-                        {ts.unbankedPoints}
-                      </span>{' '}
-                      / {ts.requirement} pts required
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* 6 COLORED DICE TRAY */}
-              <div className="py-2">
-                <div className="grid grid-cols-3 sm:grid-cols-6 gap-3 sm:gap-4 justify-items-center">
-                  {DICE_COLORS.map(c => {
-                    const val = ts.dice?.[c.id] || 1;
-                    const prizeId = `${c.id}-${val}`;
-                    const isClaimedThisTurn = (ts.claimedThisTurn || []).includes(c.id);
-                    const isLockedOut = !isClaimedThisTurn && !!roomData.claimedPool?.[prizeId];
-
-                    return (
-                      <GameDie
-                        key={c.id}
-                        colorId={c.id}
-                        value={val}
-                        isClaimed={isClaimedThisTurn}
-                        isLockedOut={isLockedOut}
-                        isRolling={isRollingAnim && !isClaimedThisTurn}
-                        disabled={!isMyTurn || !ts.hasRolled || roomData.status !== 'playing'}
-                        onClick={() => handleClaimDie(c.id)}
-                      />
-                    );
-                  })}
-                </div>
-
-                {/* Helper Instruction */}
-                <p className="text-center text-xs text-slate-400 mt-4">
-                  {!ts.hasRolled
-                    ? isMyTurn
-                      ? 'Click "Roll All 6 Dice" below to begin your turn.'
-                      : `Waiting for ${currentTurnPlayer?.name} to roll...`
-                    : isMyTurn
-                    ? 'Tap any OPEN die above to unlock its Mystery Prize, reroll uncollected dice once, or End Turn to bank points.'
-                    : `${currentTurnPlayer?.name} is selecting Mystery Prizes...`}
+            <div className="mt-5 space-y-6 text-sm leading-relaxed text-slate-300">
+              <section>
+                <h3 className="text-base font-bold text-fuchsia-300">1. Dice &amp; Mystery Vault</h3>
+                <p className="mt-1">
+                  Every roll uses six 6-sided dice: Red, Yellow, Blue, Purple, Green, and Black. Each unique Color + Number combination (36 total) unlocks a distinct Mystery Prize in the Vault. Once a combination is claimed, it stays locked to that player unless stolen.
                 </p>
-              </div>
+              </section>
 
-              {/* PRIMARY ACTION BUTTONS (ACTIVE PLAYER) */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-800">
-                <button
-                  onClick={() => handleRollDice(false)}
-                  disabled={!isMyTurn || ts.hasRolled || roomData.status !== 'playing'}
-                  className="py-3.5 px-4 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg transition disabled:opacity-35 disabled:cursor-not-allowed"
-                >
-                  <Dices className="w-5 h-5" />
-                  <span>Roll All 6 Dice</span>
-                </button>
+              <section>
+                <h3 className="text-base font-bold text-fuchsia-300">2. Point Requirement &amp; Push-Your-Luck</h3>
+                <p className="mt-1">
+                  On your turn, roll all 6 dice and click available dice to claim their Mystery Prizes. You may Reroll uncollected dice once per turn. To bank your turn&apos;s points, you must reach at least 3 points (or 6 points if hit by a Double Token). Tokens gained are kept even if you don&apos;t bank points.
+                </p>
+              </section>
 
-                <button
-                  onClick={() => handleRollDice(true)}
-                  disabled={!isMyTurn || !ts.hasRolled || ts.rerollsLeft <= 0 || roomData.status !== 'playing'}
-                  className="py-3.5 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold text-sm flex items-center justify-center gap-2 transition disabled:opacity-35 disabled:cursor-not-allowed"
-                >
-                  <RefreshCw className="w-4 h-4 text-cyan-400" />
-                  <span>Reroll Open ({ts.rerollsLeft})</span>
-                </button>
+              <section>
+                <h3 className="text-base font-bold text-fuchsia-300">3. Advantage Tokens &amp; Special Effects</h3>
+                <ul className="mt-2 list-disc space-y-1 pl-5">
+                  <li><strong>Skip Token:</strong> Target an opponent so their next turn is skipped.</li>
+                  <li><strong>Steal Token:</strong> Take a claimed Mystery Prize (and its points/color count) from an opponent.</li>
+                  <li><strong>Double Token:</strong> Doubles the next player&apos;s point banking requirement from 3 to 6 points.</li>
+                  <li><strong>Special Vault Effects:</strong> Includes bonus unclaimed prize draws, siphoning 1 point from the leader, stripping 1 random token from an opponent, and Abyssal Pact (+6 points, or -2 points if banking with 0 tokens).</li>
+                </ul>
+              </section>
 
-                <button
-                  onClick={handleEndTurn}
-                  disabled={!isMyTurn || !ts.hasRolled || roomData.status !== 'playing'}
-                  className={`py-3.5 px-4 rounded-2xl font-extrabold text-sm flex items-center justify-center gap-2 transition disabled:opacity-35 disabled:cursor-not-allowed ${
-                    ts.unbankedPoints >= ts.requirement
-                      ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20'
-                      : 'bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200'
-                  }`}
-                >
-                  <Check className="w-5 h-5" />
-                  <span>
-                    {ts.unbankedPoints >= ts.requirement
-                      ? `Bank +${ts.unbankedPoints} Pts & End`
-                      : 'End Turn (0 Pts)'}
-                  </span>
-                </button>
-              </div>
-            </div>
+              <section>
+                <h3 className="text-base font-bold text-fuchsia-300">4. Winning Conditions &amp; Tie-Breakers</h3>
+                <p className="mt-1">
+                  The final round triggers when a player reaches the Target Point Goal (25 pts for 2–3 players, 20 pts for 4–6 players) or all 36 prizes are claimed:
+                </p>
+                <ul className="mt-2 list-disc space-y-1 pl-5">
+                  <li><strong>Path A — Most Total Points:</strong> Highest overall score at the end of the final round.</li>
+                  <li><strong>Path B — Most Dice of a Single Color:</strong> Highest count of claimed prizes matching a single color.</li>
+                  <li><strong>Tie-Breaker 1:</strong> Highest total points among tied contenders.</li>
+                  <li><strong>Tie-Breaker 2:</strong> A random color is rolled—whoever holds more prizes of that color wins.</li>
+                </ul>
+              </section>
 
-            {/* RIGHT COL: YOUR ADVANTAGE TOKENS & LIVE VAULT LOG */}
-            <div className="space-y-5 flex flex-col">
-              {/* Advantage Tokens Card */}
-              <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
-                    <Zap className="w-4 h-4 text-amber-400" /> Your Advantage Tokens
-                  </h3>
-                  <span className="text-[11px] text-slate-400">Tap to activate</span>
+              <section>
+                <h3 className="text-base font-bold text-fuchsia-300 mb-2">5. Complete 36 Mystery Prize Matrix</h3>
+                <div className="overflow-x-auto rounded-xl border border-slate-800">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-800/90 text-slate-200">
+                      <tr>
+                        <th className="p-2.5">Color</th>
+                        {[1, 2, 3, 4, 5, 6].map(n => (
+                          <th key={n} className="p-2.5">Die {n}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800">
+                      {DICE_COLORS.map(c => (
+                        <tr key={c.id}>
+                          <td className={`p-2.5 font-bold ${c.text}`}>{c.name}</td>
+                          {[1, 2, 3, 4, 5, 6].map(n => {
+                            const p = MYSTERY_PRIZES[`${c.id}-${n}`];
+                            return (
+                              <td key={n} className="p-2.5 align-top">
+                                <div className="font-semibold text-slate-100">{p.name}</div>
+                                <div className="text-slate-400">{p.desc}</div>
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-
-                <div className="grid grid-cols-3 gap-2.5">
-                  {/* Skip Token */}
-                  <button
-                    onClick={() => setTokenModal({ type: 'skip' })}
-                    disabled={!me || (me.tokens?.skip || 0) <= 0 || roomData.status !== 'playing'}
-                    className="p-3 rounded-2xl bg-slate-950 hover:bg-cyan-950/40 border border-cyan-500/30 flex flex-col items-center text-center transition disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    <FastForward className="w-5 h-5 text-cyan-400 mb-1" />
-                    <span className="text-xs font-bold text-white">Skip</span>
-                    <span className="text-lg font-black text-cyan-300">{me?.tokens?.skip || 0}</span>
-                  </button>
-
-                  {/* Steal Token */}
-                  <button
-                    onClick={() => setTokenModal({ type: 'steal' })}
-                    disabled={!me || (me.tokens?.steal || 0) <= 0 || roomData.status !== 'playing'}
-                    className="p-3 rounded-2xl bg-slate-950 hover:bg-rose-950/40 border border-rose-500/30 flex flex-col items-center text-center transition disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    <Hand className="w-5 h-5 text-rose-400 mb-1" />
-                    <span className="text-xs font-bold text-white">Steal</span>
-                    <span className="text-lg font-black text-rose-300">{me?.tokens?.steal || 0}</span>
-                  </button>
-
-                  {/* Double Token */}
-                  <button
-                    onClick={handleUseDoubleToken}
-                    disabled={!me || (me.tokens?.double || 0) <= 0 || roomData.status !== 'playing'}
-                    className="p-3 rounded-2xl bg-slate-950 hover:bg-amber-950/40 border border-amber-500/30 flex flex-col items-center text-center transition disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    <Zap className="w-5 h-5 text-amber-400 mb-1" />
-                    <span className="text-xs font-bold text-white">Double</span>
-                    <span className="text-lg font-black text-amber-300">{me?.tokens?.double || 0}</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Game Activity Feed */}
-              <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl flex-1 flex flex-col min-h-[210px]">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
-                  Vault Activity Log
-                </h3>
-                <div className="space-y-2 overflow-y-auto max-h-52 pr-1 text-xs">
-                  {(roomData.logs || []).map((entry, idx) => (
-                    <div
-                      key={idx}
-                      className={`p-2 rounded-xl border ${
-                        idx === 0
-                          ? 'bg-slate-800/90 border-slate-700 text-white font-semibold'
-                          : 'bg-slate-950/60 border-slate-800/70 text-slate-400'
-                      }`}
-                    >
-                      {entry}
-                    </div>
-                  ))}
-                </div>
-              </div>
+              </section>
             </div>
           </div>
+        </div>
+      );
+    }
 
-          {/* ==================================================================
-              36 MYSTERY PRIZE VAULT GRID (HIDDEN UNTIL CLAIMED)
-          ================================================================== */}
-          <section className="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h3 className="text-lg font-extrabold text-white flex items-center gap-2">
-                  <Sparkles className="w-5 h-5 text-amber-400" />
-                  <span>The 36-Combination Mystery Vault</span>
-                  <span className="text-xs font-normal text-slate-400">
-                    ({Object.keys(roomData.claimedPool || {}).length} / 36 Unlocked)
-                  </span>
-                </h3>
-                <p className="text-xs text-slate-400">
-                  Mystery prizes remain sealed until rolled and claimed. Unlocked prizes show their owner and rewards.
-                </p>
-              </div>
+    // ========================================================================
+    // 6. MAIN APPLICATION COMPONENT
+    // ========================================================================
+    function App() {
+      const [user, setUser] = useState(null);
+      const [nickname, setNickname] = useState('');
+      const [avatar, setAvatar] = useState(AVATARS[0]);
 
-              {/* Color Filter Pills */}
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  onClick={() => setVaultFilterColor('all')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
-                    vaultFilterColor === 'all'
-                      ? 'bg-white text-slate-950'
-                      : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
-                  }`}
-                >
-                  All (36)
-                </button>
-                {DICE_COLORS.map(c => (
-                  <button
-                    key={c.id}
-                    onClick={() => setVaultFilterColor(c.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition border ${
-                      vaultFilterColor === c.id
-                        ? `${c.bg} text-white ${c.border}`
-                        : 'bg-slate-950 text-slate-400 hover:text-white border-slate-800'
-                    }`}
-                  >
-                    {c.name}
-                  </button>
-                ))}
-              </div>
-            </div>
+      const [roomCodeInput, setRoomCodeInput] = useState('');
+      const [activeRoomCode, setActiveRoomCode] = useState('');
+      const [roomData, setRoomData] = useState(null);
+      const [isPrivateRoom, setIsPrivateRoom] = useState(true);
+      const [loadingAction, setLoadingAction] = useState(false);
+      const [bannerMessage, setBannerMessage] = useState(null);
+      const [copiedCode, setCopiedCode] = useState(false);
 
-            {/* Prize Cards Grid */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
-              {allPrizeList.map(prize => {
-                const ownerUid = roomData.claimedPool?.[prize.id];
-                const owner = ownerUid ? roomData.players.find(p => p.uid === ownerUid) : null;
-                const cm = getColorMeta(prize.color);
+      const [rulebookOpen, setRulebookOpen] = useState(false);
+      const [isRollingAnim, setIsRollingAnim] = useState(false);
+      const [tokenModal, setTokenModal] = useState(null);
+      const [selectedStealTarget, setSelectedStealTarget] = useState(null);
+      const [vaultFilterColor, setVaultFilterColor] = useState('all');
 
-                return (
-                  <div
-                    key={prize.id}
-                    className={`p-3 rounded-2xl border transition flex flex-col justify-between min-h-[104px] ${
-                      owner
-                        ? 'bg-slate-950 border-slate-700'
-                        : 'bg-slate-950/40 border-slate-800/80 border-dashed'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1 mb-1.5">
-                      <span className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase border ${cm.badge}`}>
-                        {cm.name}-{prize.number}
-                      </span>
-                      {owner ? (
-                        <span className="text-xs font-bold text-slate-300 truncate" title={owner.name}>
-                          {owner.avatar} {owner.name}
-                        </span>
-                      ) : (
-                        <Lock className="w-3.5 h-3.5 text-slate-600" />
-                      )}
-                    </div>
+      useEffect(() => {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const urlRoom = params.get('room');
+          if (urlRoom) {
+            setRoomCodeInput(urlRoom.toUpperCase().slice(0, 6));
+          }
+        } catch (e) {}
+      }, []);
 
-                    {owner ? (
-                      <div>
-                        <div className="text-xs font-bold text-white leading-snug">{prize.name}</div>
-                        <div className="text-[11px] text-amber-300/90 mt-0.5 leading-tight">{prize.desc}</div>
-                      </div>
-                    ) : (
-                      <div className="my-auto text-center py-2">
-                        <span className="text-[11px] font-semibold text-slate-500">Mystery Sealed</span>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        </main>
-      )}
-    </div>
-  );
-}
+      useEffect(() => {
+        if (!hasValidFirebaseConfig || !auth) {
+          const fallbackUid = 'local_' + Math.random().toString(36).slice(2, 10);
+          setUser({ uid: fallbackUid });
+          setNickname(prev => prev || `VaultHunter_${fallbackUid.slice(6, 10).toUpperCase()}`);
+          return;
+        }
+
+        let isMounted = true;
+        const initAuth = async () => {
+          try {
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+              await auth.signInWithCustomToken(__initial_auth_token);
+            } else {
+              await auth.signInAnonymously();
+            }
+          } catch (err) {
+            if (isMounted) {
+              setBannerMessage({ type: 'error', text: 'Authentication failed. Check Firebase Anonymous Auth.' });
+            }
+          }
+        };
+        initAuth();
+
+        const unsubscribe = auth.onAuthStateChanged((u) => {
+          if (!isMounted) return;
+          setUser(u);
+          if (u && !nickname) {
+            setNickname(`VaultHunter_${u.uid.slice(0, 4).toUpperCase()}`);
+          }
+        });
+
+        return () => {
+          isMounted = false;
+          unsubscribe();
+        };
+      }, []);
+
+      useEffect(() => {
+        if (!user || !activeRoomCode || !hasValidFirebaseConfig || !db) {
+          if (!activeRoomCode) setRoomData(null);
+          return;
+        }
+
+        const roomRef = db
+          .collection('artifacts')
+          .doc(appId)
+          .collection('public')
+          .doc('data')
+          .collection('chromavault_rooms')
+          .doc(activeRoomCode);
+
+        const unsubscribe = roomRef.onSnapshot(
+          (snap) => {
+            if (!snap.exists) {
+              setBannerMessage({ type: 'error', text: 'Room was closed or does not exist.' });
+              setActiveRoomCode('');
+              setRoomData(null);
+              return;
+            }
+            const data = snap.data();
+            setRoomData(data);
+
+            const inPlayers = (data.players || []).some(p => p.uid === user.uid);
+            const inPending = (data.pendingPlayers || []).some(p => p.uid === user.uid);
+            if (!inPlayers && !inPending && data.hostId !== user.uid) {
+              setBannerMessage({ type: 'error', text: 'You were not admitted to this private room.' });
+              setActiveRoomCode('');
+              setRoomData(null);
+            }
+          },
+          () => {
+            setBannerMessage({ type: 'error', text: 'Connection lost to game room.' });
+          }
+        );
+
+        return () => unsubscribe();
+      }, [user, activeRoomCode]);
+
+      const isAdmitted = useMemo(() => {
+        if (!roomData || !user) return false;
+        return (roomData.players || []).some(p => p.uid === user.uid);
+      }, [roomData, user]);
+
+      const voice = useVoiceChat({
+        roomCode: activeRoomCode,
+        userId: user?.uid,
+        players: roomData?.players || [],
+        enabled: isAdmitted && hasValidFirebaseConfig
+      });
+
+      useEffect(() => {
+        if (!bannerMessage) return;
+        const t = setTimeout(() => setBannerMessage(null), 5000);
+        return () => clearTimeout(t);
+      }, [bannerMessage]);
+
+      const appendLog = (prevLogs, msg) => [msg, ...(prevLogs || []).slice(0, 29)];
+
+      const saveRoomUpdate = async (updatedRoom) => {
+        setRoomData(updatedRoom);
+        if (!hasValidFirebaseConfig || !db || !updatedRoom?.code) return;
+        const roomRef = db
+          .collection('artifacts')
+          .doc(appId)
+          .collection('public')
+          .doc('data')
+          .collection('chromavault_rooms')
+          .doc(updatedRoom.code);
+        await roomRef.set(updatedRoom);
+      };
+
+      const computeWinner = (players) => {
+        let maxPoints = -1;
+        players.forEach(p => {
+          if (p.points > maxPoints) maxPoints = p.points;
+        });
+        const pointLeaders = players.filter(p => p.points === maxPoints);
+
+        let maxColorCnt = -1;
+        const playerColorStats = players.map(p => {
+          const stat = getMaxSingleColorCount(p.claimedPrizes || []);
+          if (stat.maxCount > maxColorCnt) maxColorCnt = stat.maxCount;
+          return { player: p, ...stat };
+        });
+        const colorLeaders = playerColorStats
+          .filter(s => s.maxCount === maxColorCnt && maxColorCnt > 0)
+          .map(s => s.player);
+
+        const contenderMap = {};
+        [...pointLeaders, ...colorLeaders].forEach(p => {
+          contenderMap[p.uid] = p;
+        });
+        let contenders = Object.values(contenderMap);
+
+        if (contenders.length === 1) {
+          const w = contenders[0];
+          const isPointWin = pointLeaders.some(p => p.uid === w.uid);
+          return {
+            winnerUid: w.uid,
+            winnerName: w.name,
+            reason: isPointWin
+              ? `Most Total Points (${w.points} pts)`
+              : `Most Dice of a Single Color (${maxColorCnt} matching dice)`,
+            tieBreakerColor: null
+          };
+        }
+
+        let highestContenderPts = -1;
+        contenders.forEach(p => {
+          if (p.points > highestContenderPts) highestContenderPts = p.points;
+        });
+        const afterTie1 = contenders.filter(p => p.points === highestContenderPts);
+        if (afterTie1.length === 1) {
+          const w = afterTie1[0];
+          return {
+            winnerUid: w.uid,
+            winnerName: w.name,
+            reason: `Tie-Breaker 1: Highest Total Points (${w.points} pts)`,
+            tieBreakerColor: null
+          };
+        }
+
+        const rolledColor = DICE_COLORS[Math.floor(Math.random() * DICE_COLORS.length)];
+        let bestColorCount = -1;
+        afterTie1.forEach(p => {
+          const cnt = (p.claimedPrizes || []).filter(pid => pid.startsWith(rolledColor.id + '-')).length;
+          if (cnt > bestColorCount) bestColorCount = cnt;
+        });
+        const afterTie2 = afterTie1.filter(
+          p => (p.claimedPrizes || []).filter(pid => pid.startsWith(rolledColor.id + '-')).length === bestColorCount
+        );
+        const winner = afterTie2[Math.floor(Math.random() * afterTie2.length)] || afterTie1[0];
+
+        return {
+          winnerUid: winner.uid,
+          winnerName: winner.name,
+          reason: `Tie-Breaker 2: Rolled ${rolledColor.name} (${bestColorCount} ${rolledColor.name} prizes)`,
+          tieBreakerColor: rolledColor.name
+        };
+      };
+
+      // ======================================================================
+      // 7. ROOM CREATION, JOINING & HOST APPROVAL ACTIONS
+      // ======================================================================
+      const handleCreateRoom = async () => {
+        if (!user) return;
+        const cleanName = nickname.trim() || `Player_${user.uid.slice(0, 4)}`;
+        setLoadingAction(true);
+        try {
+          const code = generateRoomCode();
+          const hostPlayer = {
+            uid: user.uid,
+            name: cleanName,
+            avatar,
+            points: 0,
+            claimedPrizes: [],
+            tokens: { skip: 0, steal: 0, double: 0 },
+            skipNextTurn: false,
+            doubledRequirement: false
+          };
+          const initialRoom = {
+            code,
+            hostId: user.uid,
+            isPrivate: isPrivateRoom,
+            status: 'lobby',
+            players: [hostPlayer],
+            pendingPlayers: [],
+            turnIndex: 0,
+            roundNumber: 1,
+            finalRoundTriggered: false,
+            finalRoundStartTurnIndex: null,
+            targetPoints: 25,
+            claimedPool: {},
+            turnState: {
+              hasRolled: false,
+              rerollsLeft: 1,
+              dice: { red: 1, yellow: 2, blue: 3, purple: 4, green: 5, black: 6 },
+              claimedThisTurn: [],
+              unbankedPoints: 0,
+              requirement: 3,
+              abyssalPactActive: false
+            },
+            winnerInfo: null,
+            logs: [`${cleanName} created the vault room (${isPrivateRoom ? 'Private - Approval Required' : 'Open'}).`],
+            createdAt: Date.now()
+          };
+
+          if (hasValidFirebaseConfig && db) {
+            await db
+              .collection('artifacts')
+              .doc(appId)
+              .collection('public')
+              .doc('data')
+              .collection('chromavault_rooms')
+              .doc(code)
+              .set(initialRoom);
+          }
+          setActiveRoomCode(code);
+          setRoomData(initialRoom);
+        } catch (err) {
+          setBannerMessage({ type: 'error', text: 'Failed to create room. Check Firestore rules.' });
+        } finally {
+          setLoadingAction(false);
+        }
+      };
+
+      const handleJoinRoom = async () => {
+        if (!user) return;
+        const code = roomCodeInput.trim().toUpperCase();
+        if (code.length < 4) {
+          setBannerMessage({ type: 'error', text: 'Please enter a valid Room Code.' });
+          return;
+        }
+        if (!hasValidFirebaseConfig || !db) {
+          setBannerMessage({ type: 'error', text: 'Add your Firebase config at the top of index.html to join rooms across devices.' });
+          return;
+        }
+        const cleanName = nickname.trim() || `Player_${user.uid.slice(0, 4)}`;
+        setLoadingAction(true);
+        try {
+          const roomRef = db
+            .collection('artifacts')
+            .doc(appId)
+            .collection('public')
+            .doc('data')
+            .collection('chromavault_rooms')
+            .doc(code);
+          const snap = await roomRef.get();
+          if (!snap.exists) {
+            setBannerMessage({ type: 'error', text: `Room "${code}" not found.` });
+            setLoadingAction(false);
+            return;
+          }
+          const data = snap.data();
+          const alreadyIn = (data.players || []).some(p => p.uid === user.uid);
+          const alreadyPending = (data.pendingPlayers || []).some(p => p.uid === user.uid);
+          if (alreadyIn || alreadyPending) {
+            setActiveRoomCode(code);
+            setLoadingAction(false);
+            return;
+          }
+          if ((data.players || []).length >= 6) {
+            setBannerMessage({ type: 'error', text: 'This room already has the maximum 6 players.' });
+            setLoadingAction(false);
+            return;
+          }
+          if (data.status !== 'lobby' && data.isPrivate) {
+            setBannerMessage({ type: 'error', text: 'This game is already in progress.' });
+            setLoadingAction(false);
+            return;
+          }
+
+          const newPlayer = {
+            uid: user.uid,
+            name: cleanName,
+            avatar,
+            points: 0,
+            claimedPrizes: [],
+            tokens: { skip: 0, steal: 0, double: 0 },
+            skipNextTurn: false,
+            doubledRequirement: false
+          };
+
+          if (data.isPrivate) {
+            await roomRef.update({
+              pendingPlayers: [...(data.pendingPlayers || []), newPlayer],
+              logs: appendLog(data.logs, `${cleanName} requested entry to the private room.`)
+            });
+          } else {
+            await roomRef.update({
+              players: [...(data.players || []), newPlayer],
+              logs: appendLog(data.logs, `${cleanName} joined the room.`)
+            });
+          }
+          setActiveRoomCode(code);
+        } catch (err) {
+          setBannerMessage({ type: 'error', text: 'Error joining room.' });
+        } finally {
+          setLoadingAction(false);
+        }
+      };
+
+      const handleApprovePlayer = async (pendingPlayer) => {
+        if (!roomData || roomData.hostId !== user?.uid) return;
+        if ((roomData.players || []).length >= 6) {
+          setBannerMessage({ type: 'error', text: 'Room is full (max 6 players).' });
+          return;
+        }
+        const updatedPending = (roomData.pendingPlayers || []).filter(p => p.uid !== pendingPlayer.uid);
+        const updatedPlayers = [...(roomData.players || []), pendingPlayer];
+        await saveRoomUpdate({
+          ...roomData,
+          pendingPlayers: updatedPending,
+          players: updatedPlayers,
+          logs: appendLog(roomData.logs, `Host admitted ${pendingPlayer.name} into the vault.`)
+        });
+      };
+
+      const handleRejectPlayer = async (pendingPlayer) => {
+        if (!roomData || roomData.hostId !== user?.uid) return;
+        const updatedPending = (roomData.pendingPlayers || []).filter(p => p.uid !== pendingPlayer.uid);
+        await saveRoomUpdate({
+          ...roomData,
+          pendingPlayers: updatedPending,
+          logs: appendLog(roomData.logs, `Host declined ${pendingPlayer.name}'s request.`)
+        });
+      };
+
+      const handleToggleRoomPrivacy = async () => {
+        if (!roomData || roomData.hostId !== user?.uid) return;
+        const nextPrivacy = !roomData.isPrivate;
+        await saveRoomUpdate({
+          ...roomData,
+          isPrivate: nextPrivacy,
+          logs: appendLog(roomData.logs, `Host set room to ${nextPrivacy ? 'Private (Approval Required)' : 'Open Entry'}.`)
+        });
+      };
+
+      const handleCopyInvite = () => {
+        if (!roomData) return;
+        const url = `${window.location.origin}${window.location.pathname}?room=${roomData.code}`;
+        navigator.clipboard?.writeText(url).catch(() => {});
+        setCopiedCode(true);
+        setBannerMessage({ type: 'success', text: `Invite link & Room Code (${roomData.code}) copied!` });
+        setTimeout(() => setCopiedCode(false), 2500);
+      };
+
+      const handleLeaveRoom = async () => {
+        if (!roomData || !user) {
+          setActiveRoomCode('');
+          return;
+        }
+        try {
+          if (hasValidFirebaseConfig && db) {
+            const roomRef = db
+              .collection('artifacts')
+              .doc(appId)
+              .collection('public')
+              .doc('data')
+              .collection('chromavault_rooms')
+              .doc(roomData.code);
+            const remainingPlayers = (roomData.players || []).filter(p => p.uid !== user.uid);
+            const remainingPending = (roomData.pendingPlayers || []).filter(p => p.uid !== user.uid);
+            if (remainingPlayers.length === 0) {
+              await roomRef.delete();
+            } else {
+              const nextHost = roomData.hostId === user.uid ? remainingPlayers[0].uid : roomData.hostId;
+              const safeTurnIdx = roomData.turnIndex % remainingPlayers.length;
+              await roomRef.update({
+                hostId: nextHost,
+                players: remainingPlayers,
+                pendingPlayers: remainingPending,
+                turnIndex: safeTurnIdx,
+                logs: appendLog(roomData.logs, `${nickname} left the room.`)
+              });
+            }
+          }
+        } catch (e) {} finally {
+          setActiveRoomCode('');
+          setRoomData(null);
+        }
+      };
+
+      // ======================================================================
+      // 8. GAMEPLAY ENGINE, SPECIAL EFFECTS & TURN LOGIC
+      // ======================================================================
+      const currentPlayer = useMemo(() => {
+        if (!roomData?.players?.length) return null;
+        return roomData.players[roomData.turnIndex % roomData.players.length];
+      }, [roomData]);
+
+      const isMyTurn = Boolean(currentPlayer && user && currentPlayer.uid === user.uid && roomData?.status === 'playing');
+
+      const prepareNextTurnState = (players, nextTurnIdx, prevRoundNum, prevFinalTriggered, prevFinalStartIdx, targetPoints) => {
+        let idx = nextTurnIdx % players.length;
+        let roundNum = prevRoundNum;
+        let finalTriggered = prevFinalTriggered;
+        let finalStartIdx = prevFinalStartIdx;
+        const logs = [];
+        const updatedPlayers = players.map(p => ({ ...p, tokens: { ...(p.tokens || { skip: 0, steal: 0, double: 0 }) } }));
+
+        let safety = 0;
+        while (updatedPlayers[idx]?.skipNextTurn && safety < players.length) {
+          logs.push(`${updatedPlayers[idx].name}'s turn was skipped by a Skip Token!`);
+          updatedPlayers[idx].skipNextTurn = false;
+          if (finalTriggered && idx === finalStartIdx) {
+            return {
+              finished: true,
+              winnerInfo: computeWinner(updatedPlayers),
+              players: updatedPlayers,
+              turnIndex: idx,
+              roundNumber: roundNum,
+              finalRoundTriggered: finalTriggered,
+              finalRoundStartTurnIndex: finalStartIdx,
+              logs
+            };
+          }
+          idx = (idx + 1) % players.length;
+          if (idx === 0) roundNum += 1;
+          safety += 1;
+        }
+
+        if (finalTriggered && idx === finalStartIdx) {
+          return {
+            finished: true,
+            winnerInfo: computeWinner(updatedPlayers),
+            players: updatedPlayers,
+            turnIndex: idx,
+            roundNumber: roundNum,
+            finalRoundTriggered: finalTriggered,
+            finalRoundStartTurnIndex: finalStartIdx,
+            logs
+          };
+        }
+
+        const nextReq = updatedPlayers[idx]?.doubledRequirement ? 6 : 3;
+        if (updatedPlayers[idx]?.doubledRequirement) {
+          logs.push(`${updatedPlayers[idx].name} must reach ${nextReq} points to bank (Double Token active)!`);
+          updatedPlayers[idx].doubledRequirement = false;
+        }
+
+        return {
+          finished: false,
+          winnerInfo: null,
+          players: updatedPlayers,
+          turnIndex: idx,
+          roundNumber: round
